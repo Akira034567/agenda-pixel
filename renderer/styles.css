@@ -428,16 +428,6 @@ button {
 .depois b { color: var(--ciano); flex: none; font-weight: 700; }
 .depois.atento b { color: var(--ambar); }
 
-/* alerta de 5 min: aquece a borda, 3 pulsos suaves, e fica */
-
-.card.alerta { border-color: var(--ambar); }
-.card.pulsar { animation: entrar .45s steps(6) both, pulso-alerta 1.4s ease-in-out 3; }
-
-@keyframes pulso-alerta {
-  0%, 100% { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .06), inset 0 0 0 0 rgba(255, 191, 95, 0); }
-  50% { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .06), inset 0 0 14px 2px rgba(255, 191, 95, .35); }
-}
-
 /* dia livre */
 
 .livre-titulo {
@@ -766,8 +756,11 @@ button {
   transition: opacity .2s steps(2);
 }
 
-.pilula:hover .pilula-botoes { opacity: 1; }
+.pilula:hover .pilula-botoes,
+.pilula.hover .pilula-botoes { opacity: 1; }
 .pilula-botoes button { width: 20px; height: 20px; }
 .pilula-botoes svg { width: 12px; height: 12px; }
 
-.em-alerta .pilula { box-shadow: inset 0 0 0 2px var(--ambar); }
+/* evento seguinte (mouse em cima): o texto entra de novo e ganha um tom mais suave */
+.pilula.mostrando-depois .pilula-texto { animation: entrar .25s steps(4) both; }
+.pilula.mostrando-depois .pilula-titulo { color: var(--suave); }

@@ -15,7 +15,7 @@ const TAMANHO = {
 const MARGEM_TELA = 16;
 const INTERVALO_OUTLOOK_S = 60;
 const ESPERA_REINICIO_MS = 10_000;
-const DURACAO_PISCAR_MS = 5_000;
+const INTERVALO_HOVER_MS = 150;
 const NOME_AUTOSTART = 'AgendaPixel';
 
 const args = lerArgumentos(process.argv.slice(1));
@@ -129,7 +129,7 @@ function criarJanela() {
   if (config.fixado) win.setAlwaysOnTop(true, 'floating');
 
   const query = {};
-  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor']) {
+  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor', 'hover']) {
     if (args[chave] !== undefined) query[chave] = String(args[chave]);
   }
   query.escolha = config.cena;
@@ -158,7 +158,66 @@ function criarJanela() {
   });
   win.on('show', atualizarMenuBandeja);
   win.on('hide', atualizarMenuBandeja);
+  win.on('focus', limparAlertaBarra);
   win.webContents.on('did-finish-load', enviarEstado);
+  vigiarHoverPilula();
+}
+
+// A pilula inteira e' area de arrastar a janela, e ai o Chromium nao recebe eventos de mouse.
+// Entao, so' no modo compacto, o processo principal confere onde esta o cursor e avisa a pagina.
+let timerHover = null;
+let hoverPilula = false;
+
+function vigiarHoverPilula() {
+  clearInterval(timerHover);
+  timerHover = null;
+  const avisar = (dentro) => {
+    if (dentro === hoverPilula) return;
+    hoverPilula = dentro;
+    if (win && !win.isDestroyed()) win.webContents.send('pilula:hover', dentro);
+  };
+  if (!config.compacto || modoCaptura) {
+    avisar(false);
+    return;
+  }
+  timerHover = setInterval(() => {
+    if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return avisar(false);
+    const p = screen.getCursorScreenPoint();
+    const b = win.getBounds();
+    avisar(p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
+  }, INTERVALO_HOVER_MS);
+}
+
+// ---------------------------------------------------------------- alerta na barra de tarefas
+
+// bolinha vermelha (16x16, BGRA) para o selo sobre o icone na barra de tarefas
+function seloVermelho() {
+  const lado = 16;
+  const buf = Buffer.alloc(lado * lado * 4);
+  for (let y = 0; y < lado; y++) {
+    for (let x = 0; x < lado; x++) {
+      const d = Math.hypot(x + 0.5 - lado / 2, y + 0.5 - lado / 2);
+      const i = (y * lado + x) * 4;
+      if (d <= 5.5) buf.set([0x4a, 0x3a, 0xe8, 255], i); // vermelho (B, G, R, A)
+      else if (d <= 7) buf.set([255, 255, 255, 255], i); // borda branca
+    }
+  }
+  return nativeImage.createFromBitmap(buf, { width: lado, height: lado });
+}
+
+// Reuniao em 5 min: o icone fica destacado na barra de tarefas (o Windows mantem ate a janela
+// ser ativada) e ganha um selo vermelho. Sai ao clicar na janela ou quando a reuniao comeca.
+function sinalizarAlertaBarra() {
+  if (!win || win.isDestroyed() || modoCaptura) return;
+  win.setOverlayIcon(seloVermelho(), 'Reunião em 5 minutos');
+  win.flashFrame(true);
+  if (modoTeste) console.log('alerta na barra de tarefas: selo vermelho + destaque');
+}
+
+function limparAlertaBarra() {
+  if (!win || win.isDestroyed()) return;
+  win.flashFrame(false);
+  win.setOverlayIcon(null, '');
 }
 
 function prepararCaptura() {
@@ -230,6 +289,7 @@ function definirCompacto(valor) {
   win.setBounds({ x, y, width: t.width, height: t.height });
   config.posicoes[modoAtual()] = { x, y };
   salvarConfig();
+  vigiarHoverPilula();
 }
 
 function mostrarJanela() {
@@ -466,14 +526,8 @@ ipcMain.on('cena:lista', (_e, lista) => {
 ipcMain.on('janela:compacto', () => definirCompacto(!config.compacto));
 ipcMain.on('janela:minimizar', () => win?.minimize());
 ipcMain.on('janela:esconder', () => win?.hide());
-ipcMain.on('alerta5min', () => {
-  if (!win || modoCaptura) return;
-  // fixada por cima ou em foco, a pessoa ja esta vendo: nada de piscar
-  const naFrente = win.isVisible() && !win.isMinimized() && (win.isFocused() || config.fixado);
-  if (naFrente) return;
-  win.flashFrame(true);
-  setTimeout(() => win && !win.isDestroyed() && win.flashFrame(false), DURACAO_PISCAR_MS);
-});
+ipcMain.on('alerta5min', sinalizarAlertaBarra);
+ipcMain.on('alerta:fim', limparAlertaBarra);
 
 // ---------------------------------------------------------------- ciclo de vida
 

@@ -6,11 +6,12 @@ Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada 
   linha do "agora" andando.
 - **Menos de 1h:** contagem regressiva `mm:ss` com barra enchendo.
 - **Nada mais hoje:** a próxima reunião com o dia ("amanhã · 09:00", "seg 07/12 · 14:00").
-- **5 min antes:** a borda do cartão esquenta para âmbar (três pulsos e fica), a cena faz um
-  aceno discreto e, se a janela estiver minimizada ou atrás, o ícone da barra de tarefas pisca por
-  5 s. Sem som.
+- **5 min antes:** a cena faz um aceno discreto e o app pede atenção na barra de tarefas: o ícone
+  fica destacado (o Windows mantém até a janela ser ativada) e ganha um selo vermelho, que sai
+  quando você clica na janela ou quando a reunião começa. Sem som e sem contorno piscando.
 - **Fixar por cima de tudo** (alfinete) ou comportamento normal de janela.
-- **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem.
+- **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem. Com o
+  mouse em cima, ela mostra o evento seguinte ao exibido (a contagem não muda).
 - **Bandeja:** mostrar/esconder, fixar, compacto, escolher a cena, atualizar, iniciar com o
   Windows, sair. Fechar a janela só esconde; o app continua na bandeja.
 - **Menu Iniciar:** o `.exe` cria (e mantém apontando para ele mesmo) o atalho "Agenda Pixel" no
@@ -98,6 +99,7 @@ preferências (fixado, compacto, posição de cada modo) ficam em `%APPDATA%\Age
 | `--isolado` | roda ao lado do app instalado, com preferências à parte e sem gravá-las |
 | `--perfil=nome` | pasta de dados própria para a captura (várias capturas ao mesmo tempo) |
 | `--seletor` | abre já com o seletor de cenas aberto |
+| `--hover` | a pílula já mostra o evento seguinte, como com o mouse em cima |
 
 ## Desempenho
 

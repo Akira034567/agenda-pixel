@@ -454,6 +454,21 @@ function renderFaixas(s) {
 
 // ------------------------------------------------------------------ pilula
 
+// com o mouse em cima da pilula, ela mostra o evento seguinte ao que esta exibindo
+let pilulaHover = params.has('hover');
+
+function seguinteA(evento) {
+  if (!evento) return null;
+  const lista = eventos.filter((e) => !e.diaInteiro);
+  const i = lista.indexOf(evento);
+  return i >= 0 ? lista[i + 1] ?? null : null;
+}
+
+function quandoCurto(e, agora) {
+  const dia = rotuloDia(e.inicio, agora);
+  return dia === 'hoje' ? `às ${fmtHora(e.inicio)}` : `${dia} · ${fmtHora(e.inicio)}`;
+}
+
 function renderPilula(s, agora) {
   const p = s.proxima;
   const a = s.atuais[0];
@@ -461,24 +476,36 @@ function renderPilula(s, agora) {
   let sub;
   let conta = '';
   let extra = '';
+  let mostrado = null;
   if (p && p.inicio - agora <= LIMITE_CONTAGEM) {
     const ms = p.inicio - agora;
+    mostrado = p;
     t = p.titulo;
     sub = `às ${fmtHora(p.inicio)}${a ? ` · agora: ${a.titulo}` : p.local ? ` · ${p.local}` : ''}`;
     conta = fmtContagem(ms);
     extra = urgencia(ms);
   } else if (a) {
+    mostrado = a;
     t = a.titulo;
     sub = `termina em ${fmtDuracao(a.fim - agora)}`;
     conta = 'AGORA';
     extra = 'agora';
   } else if (p && p.inicio < s.amanha0) {
+    mostrado = p;
     t = p.titulo;
     sub = `às ${fmtHora(p.inicio)}${p.local ? ` · ${p.local}` : ''}`;
     conta = fmtDuracao(p.inicio - agora);
   } else {
     t = s.doDia.length ? 'Fim das reuniões de hoje!' : 'Dia livre!';
     sub = p ? `${rotuloDia(p.inicio, agora)} · ${fmtHora(p.inicio)} — ${p.titulo}` : 'nada nas próximas semanas';
+    mostrado = p;
+  }
+  const depois = pilulaHover && mostrado ? seguinteA(mostrado) : null;
+  $('pilula').classList.toggle('mostrando-depois', pilulaHover && Boolean(mostrado));
+  if (pilulaHover && mostrado) {
+    // a contagem continua a do evento atual; so' o texto troca
+    t = depois ? depois.titulo : 'Nada marcado depois';
+    sub = depois ? `depois · ${quandoCurto(depois, agora)}${depois.local ? ` · ${depois.local}` : ''}` : 'depois · agenda livre';
   }
   texto($('p-titulo'), t);
   texto($('p-sub'), sub);
@@ -494,17 +521,20 @@ function renderPilulaSemDados() {
 
 // ------------------------------------------------------------------ alerta de 5 min
 
+// 5 min antes: a cena faz o aceno dela e o app pede atencao na barra de tarefas (icone
+// destacado com selo vermelho), uma vez por reuniao; o selo sai quando a reuniao comeca
+let alertaAtivo = false;
+
 function verificarAlerta(s, agora) {
   const p = s.proxima;
   const ativo = Boolean(p) && p.inicio - agora <= LIMITE_ALERTA;
   cena.definirAlerta(ativo);
-  document.body.classList.toggle('em-alerta', ativo);
-  if (ref.modo === 'perto') ref.card.classList.toggle('alerta', ativo);
   if (ativo && !alertados.has(p.chave)) {
     alertados.add(p.chave);
     api.alerta5min();
-    if (ref.modo === 'perto') ref.card.classList.add('pulsar');
   }
+  if (alertaAtivo && !ativo) api.alertaFim();
+  alertaAtivo = ativo;
 }
 
 // ------------------------------------------------------------------ rodape, relogio, legenda
@@ -559,7 +589,7 @@ function marcarSegundo(agora) {
 
 // ------------------------------------------------------------------ laco principal
 
-function tique() {
+function atualizarTela() {
   const agora = new Date();
   marcarSegundo(agora);
   renderRelogio(agora);
@@ -576,6 +606,10 @@ function tique() {
   }
   renderRodape();
   renderLegenda();
+}
+
+function tique() {
+  atualizarTela();
   setTimeout(tique, SEG - (Date.now() % SEG) + 5);
 }
 
@@ -611,6 +645,11 @@ $('bt-atualizar').addEventListener('click', () => api.atualizar());
 api.aoReceberAgenda(receber);
 api.aoMudarJanela(aplicarJanela);
 api.aoTrocarCena(() => cena.trocar());
+api.aoHoverPilula((dentro) => {
+  pilulaHover = dentro;
+  $('pilula').classList.toggle('hover', dentro);
+  if (eventos) atualizarTela();
+});
 api.ultimaAgenda().then((d) => { if (d && (d.eventos || d.erro)) receber(d); });
 api.estadoJanela().then(aplicarJanela);
 tique();
