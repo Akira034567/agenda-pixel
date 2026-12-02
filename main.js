@@ -129,7 +129,7 @@ function criarJanela() {
   if (config.fixado) win.setAlwaysOnTop(true, 'floating');
 
   const query = {};
-  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor', 'hover']) {
+  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor', 'hover', 'encerrar']) {
     if (args[chave] !== undefined) query[chave] = String(args[chave]);
   }
   query.escolha = config.cena;

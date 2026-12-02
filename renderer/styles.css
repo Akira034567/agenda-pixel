@@ -428,6 +428,60 @@ button {
 .depois b { color: var(--ciano); flex: none; font-weight: 700; }
 .depois.atento b { color: var(--ambar); }
 
+/* "ja acabou": encerra a reuniao so' aqui no widget */
+
+.bt-encerrar {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 2px solid var(--borda);
+  background: var(--painel-2);
+  color: var(--texto);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  cursor: pointer;
+  clip-path: var(--entalhe);
+}
+
+.bt-encerrar:hover { border-color: var(--rosa); color: var(--rosa); }
+
+.desfazer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--suave);
+  background: var(--painel-2);
+  border-left: 4px solid var(--verde);
+  animation: entrar .3s steps(4) both;
+}
+
+.desfazer[hidden] { display: none; }
+
+.desfazer span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.desfazer button {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--ciano);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.item.encerrada { cursor: pointer; }
+.item.encerrada .d { color: var(--verde); }
+.item.encerrada:hover { opacity: .8; }
+
 /* dia livre */
 
 .livre-titulo {
@@ -759,6 +813,8 @@ button {
 .pilula:hover .pilula-botoes,
 .pilula.hover .pilula-botoes { opacity: 1; }
 .pilula-botoes button { width: 20px; height: 20px; }
+.pilula-botoes button[hidden] { display: none; }
+#p-encerrar { color: var(--verde); }
 .pilula-botoes svg { width: 12px; height: 12px; }
 
 /* evento seguinte (mouse em cima): o texto entra de novo e ganha um tom mais suave */

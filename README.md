@@ -9,6 +9,11 @@ Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada 
 - **5 min antes:** a cena faz um aceno discreto e o app pede atenção na barra de tarefas: o ícone
   fica destacado (o Windows mantém até a janela ser ativada) e ganha um selo vermelho, que sai
   quando você clica na janela ou quando a reunião começa. Sem som e sem contorno piscando.
+- **"Já acabou":** a reunião em andamento tem um botão para encerrá-la antes da hora (na pílula,
+  o ✓ verde que aparece com o mouse em cima). Vale só no widget, o Outlook não muda: ela passa a
+  terminar naquele minuto e o widget já mostra a próxima. Por 10 s aparece "desfazer"; depois,
+  na lista de hoje, ela fica como "encerrada ↺", e um clique reabre. A marcação fica guardada
+  por 3 dias, para sobreviver a um reinício do app.
 - **Fixar por cima de tudo** (alfinete) ou comportamento normal de janela.
 - **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem. Com o
   mouse em cima, ela mostra o evento seguinte ao exibido (a contagem não muda).
@@ -100,6 +105,7 @@ preferências (fixado, compacto, posição de cada modo) ficam em `%APPDATA%\Age
 | `--perfil=nome` | pasta de dados própria para a captura (várias capturas ao mesmo tempo) |
 | `--seletor` | abre já com o seletor de cenas aberto |
 | `--hover` | a pílula já mostra o evento seguinte, como com o mouse em cima |
+| `--encerrar` | clica sozinho em "já acabou" na reunião em andamento assim que a agenda chega |
 
 ## Desempenho
 

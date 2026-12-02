@@ -183,17 +183,51 @@ let pacote = null;
 let eventos = null;
 const alertados = new Set();
 
+// Reunioes que a pessoa marcou como encerradas antes da hora. Fica so' aqui no widget (nada
+// muda no Outlook): a reuniao passa a terminar no minuto do clique e o widget ja' mostra a
+// proxima. Guardado por 3 dias, so' para sobreviver a um reinicio do app.
+const CHAVE_ENCERRADAS = 'agenda-pixel:encerradas';
+const GUARDA_ENCERRADAS = 3 * 24 * HORA;
+let encerradas = carregarEncerradas();
+
+function carregarEncerradas() {
+  try {
+    const mapa = JSON.parse(localStorage.getItem(CHAVE_ENCERRADAS) || '{}');
+    const limite = Date.now() - GUARDA_ENCERRADAS;
+    for (const [chave, quando] of Object.entries(mapa)) {
+      if (!(new Date(quando).getTime() > limite)) delete mapa[chave];
+    }
+    return mapa;
+  } catch {
+    return {};
+  }
+}
+
+function salvarEncerradas() {
+  try {
+    localStorage.setItem(CHAVE_ENCERRADAS, JSON.stringify(encerradas));
+  } catch { /* sem armazenamento: vale so' ate fechar o app */ }
+}
+
 function normalizar(lista) {
   return (lista || [])
-    .map((e) => ({
-      titulo: String(e.titulo || '(sem título)').trim() || '(sem título)',
-      inicio: new Date(e.inicio),
-      fim: new Date(e.fim),
-      local: String(e.local || '').trim(),
-      diaInteiro: Boolean(e.diaInteiro),
-      tentativa: e.ocupado === 1,
-      chave: `${e.titulo}|${e.inicio}`,
-    }))
+    .map((e) => {
+      const chave = `${e.titulo}|${e.inicio}`;
+      const inicio = new Date(e.inicio);
+      let fim = new Date(e.fim);
+      const encerradaEm = encerradas[chave] ? new Date(encerradas[chave]) : null;
+      if (encerradaEm && encerradaEm < fim) fim = new Date(Math.max(encerradaEm, inicio));
+      return {
+        titulo: String(e.titulo || '(sem título)').trim() || '(sem título)',
+        inicio,
+        fim,
+        local: String(e.local || '').trim(),
+        diaInteiro: Boolean(e.diaInteiro),
+        tentativa: e.ocupado === 1,
+        encerrada: Boolean(encerradaEm),
+        chave,
+      };
+    })
     .filter((e) => !Number.isNaN(e.inicio.getTime()) && !Number.isNaN(e.fim.getTime()))
     .sort((a, b) => a.inicio - b.inicio);
 }
@@ -234,6 +268,10 @@ function montarDestaque(modo, s, agora) {
       const rotulo = el('div', 'rotulo');
       rotulo.append(el('span', 'ao-vivo'), 'AGORA');
       if (e.tentativa) rotulo.append(el('span', 'tentativa-tag', 'TALVEZ'));
+      const botaoFim = el('button', 'bt-encerrar', 'já acabou');
+      botaoFim.title = 'Marcar como encerrada aqui no widget (o Outlook não muda) e mostrar a próxima';
+      botaoFim.addEventListener('click', () => encerrar(e));
+      rotulo.append(botaoFim);
       const barra = criarBarra('hp');
       const resta = el('div', 'resta');
       const restaTxt = el('span');
@@ -386,6 +424,10 @@ function renderTimeline(s, agora) {
       const d = el('span', 'd');
       li.append(el('span', 'h', fmtHora(e.inicio)), el('span', 'marca'), el('span', 't', e.titulo), d);
       li.title = `${e.titulo}\n${intervalo(e)}`;
+      li.addEventListener('click', () => {
+        const item = itens.get(e.chave);
+        if (item?.e.encerrada) reabrir(item.e);
+      });
       lista.appendChild(li);
       itens.set(e.chave, { e, li, d });
     });
@@ -393,11 +435,23 @@ function renderTimeline(s, agora) {
     linhaAgora.appendChild(el('span'));
   }
 
+  // os eventos sao recriados a cada leitura e a cada "ja acabou": atualiza as referencias
+  for (const e of s.doDia) {
+    const item = itens.get(e.chave);
+    if (item) item.e = e;
+  }
+
   let primeiraFutura = null;
   for (const { e, li, d } of itens.values()) {
     const passada = e.fim <= agora;
     const atual = e.inicio <= agora && agora < e.fim;
     li.classList.toggle('passada', passada);
+    if (li.classList.contains('encerrada') !== e.encerrada) {
+      li.classList.toggle('encerrada', e.encerrada);
+      li.title = e.encerrada
+        ? `${e.titulo}\nencerrada aqui no widget às ${fmtHora(e.fim)} · clique para reabrir`
+        : `${e.titulo}\n${intervalo(e)}`;
+    }
     li.classList.toggle('atual', atual);
     li.classList.toggle('futura', !passada && !atual);
     if (atual) {
@@ -407,7 +461,7 @@ function renderTimeline(s, agora) {
       texto(d, 'agora');
     } else {
       if (li.style.getPropertyValue('--p')) li.style.removeProperty('--p');
-      texto(d, passada ? '' : `em ${fmtDuracao(e.inicio - agora)}`);
+      texto(d, e.encerrada && passada ? 'encerrada ↺' : passada ? '' : `em ${fmtDuracao(e.inicio - agora)}`);
     }
     if (!passada && !atual && !primeiraFutura) primeiraFutura = li;
   }
@@ -456,6 +510,7 @@ function renderFaixas(s) {
 
 // com o mouse em cima da pilula, ela mostra o evento seguinte ao que esta exibindo
 let pilulaHover = params.has('hover');
+if (pilulaHover) document.getElementById('pilula').classList.add('hover');
 
 function seguinteA(evento) {
   if (!evento) return null;
@@ -507,6 +562,9 @@ function renderPilula(s, agora) {
     t = depois ? depois.titulo : 'Nada marcado depois';
     sub = depois ? `depois · ${quandoCurto(depois, agora)}${depois.local ? ` · ${depois.local}` : ''}` : 'depois · agenda livre';
   }
+  const botaoFim = $('p-encerrar');
+  if (botaoFim.hidden !== !a) botaoFim.hidden = !a;
+  if (a) botaoFim.title = `"${a.titulo}" já acabou (só aqui no widget)`;
   texto($('p-titulo'), t);
   texto($('p-sub'), sub);
   texto($('p-conta'), conta);
@@ -621,6 +679,38 @@ function receber(dados) {
   }
 }
 
+function recalcular() {
+  if (!pacote?.eventos) return;
+  eventos = normalizar(pacote.eventos);
+  chaveDestaque = '';
+  atualizarTela();
+}
+
+let timerDesfazer = null;
+
+function mostrarDesfazer(evento) {
+  const aviso = $('desfazer');
+  $('desfazer-texto').textContent = `Encerrada: ${evento.titulo}`;
+  aviso.hidden = false;
+  aviso.dataset.chave = evento.chave;
+  clearTimeout(timerDesfazer);
+  timerDesfazer = setTimeout(() => { aviso.hidden = true; }, 10_000);
+}
+
+function encerrar(evento) {
+  encerradas[evento.chave] = new Date().toISOString();
+  salvarEncerradas();
+  recalcular();
+  mostrarDesfazer(evento);
+}
+
+function reabrir(evento) {
+  delete encerradas[evento.chave];
+  salvarEncerradas();
+  recalcular();
+  $('desfazer').hidden = true;
+}
+
 function aplicarJanela(estado) {
   document.body.classList.toggle('compacto', Boolean(estado.compacto));
   $('app').classList.toggle('compacto', Boolean(estado.compacto));
@@ -641,8 +731,26 @@ $('pilula').addEventListener('dblclick', () => api.alternarCompacto());
 $('bt-minimizar').addEventListener('click', () => api.minimizar());
 $('bt-fechar').addEventListener('click', () => api.esconder());
 $('bt-atualizar').addEventListener('click', () => api.atualizar());
+$('p-encerrar').addEventListener('click', () => {
+  const a = eventos && situacao(new Date()).atuais[0];
+  if (a) encerrar(a);
+});
+$('desfazer-botao').addEventListener('click', () => {
+  const chave = $('desfazer').dataset.chave;
+  const evento = eventos?.find((e) => e.chave === chave);
+  if (evento) reabrir(evento);
+});
 
 api.aoReceberAgenda(receber);
+// --encerrar (teste): faz o clique em "ja acabou" na reuniao em andamento assim que a agenda chega
+if (params.has('encerrar')) {
+  const teste = setInterval(() => {
+    const a = eventos && situacao(new Date()).atuais[0];
+    if (!a) return;
+    clearInterval(teste);
+    encerrar(a);
+  }, 300);
+}
 api.aoMudarJanela(aplicarJanela);
 api.aoTrocarCena(() => cena.trocar());
 api.aoHoverPilula((dentro) => {
