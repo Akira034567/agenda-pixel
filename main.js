@@ -1,0 +1,444 @@
+'use strict';
+// Processo principal: janela, fixar por cima, modo compacto, bandeja, iniciar com o Windows,
+// leitura do Outlook (filho PowerShell) e o aviso discreto de 5 minutos.
+
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, powerMonitor } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { spawn } = require('node:child_process');
+const readline = require('node:readline');
+
+const TAMANHO = {
+  normal: { width: 384, height: 680 },
+  compacto: { width: 400, height: 76 },
+};
+const MARGEM_TELA = 16;
+const INTERVALO_OUTLOOK_S = 60;
+const ESPERA_REINICIO_MS = 10_000;
+const DURACAO_PISCAR_MS = 5_000;
+const NOME_AUTOSTART = 'AgendaPixel';
+
+const args = lerArgumentos(process.argv.slice(1));
+const modoCaptura = typeof args.screenshot === 'string';
+const modoTeste = Boolean(args['teste-janela'] || args.isolado);
+
+function lerArgumentos(lista) {
+  const r = {};
+  for (const a of lista) {
+    const m = /^--([\w-]+)(?:=(.*))?$/.exec(a);
+    if (m) r[m[1]] = m[2] === undefined ? true : m[2];
+  }
+  return r;
+}
+
+app.setName('Agenda Pixel');
+app.setAppUserModelId('com.agendapixel.widget');
+if (modoCaptura || modoTeste) {
+  // captura e teste nao mexem nas preferencias de quem usa o app
+  app.setPath('userData', path.join(app.getPath('temp'), 'agenda-pixel-captura'));
+}
+
+let win = null;
+let tray = null;
+let saindo = false;
+let config = null;
+
+// ---------------------------------------------------------------- preferencias
+
+const PADRAO = { fixado: false, compacto: false, posicoes: {} };
+const arquivoConfig = () => path.join(app.getPath('userData'), 'settings.json');
+
+function carregarConfig() {
+  if (modoCaptura) return { ...PADRAO, posicoes: {} };
+  try {
+    return { ...PADRAO, ...JSON.parse(fs.readFileSync(arquivoConfig(), 'utf8')) };
+  } catch {
+    return { ...PADRAO, posicoes: {} };
+  }
+}
+
+let timerSalvar = null;
+function salvarConfig() {
+  if (modoCaptura || modoTeste) return;
+  clearTimeout(timerSalvar);
+  timerSalvar = setTimeout(() => {
+    try {
+      fs.mkdirSync(path.dirname(arquivoConfig()), { recursive: true });
+      fs.writeFileSync(arquivoConfig(), JSON.stringify(config, null, 2));
+    } catch (e) {
+      console.error('nao salvou settings.json:', e.message);
+    }
+  }, 300);
+}
+
+const modoAtual = () => (config.compacto ? 'compacto' : 'normal');
+
+// ---------------------------------------------------------------- janela
+
+function caminhoIcone() {
+  return path.join(__dirname, 'build', 'icone.ico');
+}
+
+function posicaoPadrao(tam) {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { x: wa.x + wa.width - tam.width - MARGEM_TELA, y: wa.y + MARGEM_TELA };
+}
+
+function posicaoVisivel(pos, tam) {
+  if (!pos) return null;
+  // aceita se pelo menos 64x32 px da janela caem dentro de algum monitor
+  const ok = screen.getAllDisplays().some(({ workArea: wa }) => {
+    const ix = Math.min(pos.x + tam.width, wa.x + wa.width) - Math.max(pos.x, wa.x);
+    const iy = Math.min(pos.y + tam.height, wa.y + wa.height) - Math.max(pos.y, wa.y);
+    return ix >= 64 && iy >= 32;
+  });
+  return ok ? pos : null;
+}
+
+function criarJanela() {
+  const tam = TAMANHO[modoAtual()];
+  const pos = (args.compacto || modoCaptura ? null : posicaoVisivel(config.posicoes[modoAtual()], tam))
+    ?? posicaoPadrao(tam);
+
+  win = new BrowserWindow({
+    ...tam,
+    x: pos.x,
+    y: pos.y,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    title: 'Agenda Pixel',
+    icon: caminhoIcone(),
+    alwaysOnTop: config.fixado,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      backgroundThrottling: !modoCaptura,
+      offscreen: modoCaptura,
+    },
+  });
+  if (config.fixado) win.setAlwaysOnTop(true, 'floating');
+
+  const query = {};
+  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps']) {
+    if (args[chave] !== undefined) query[chave] = String(args[chave]);
+  }
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query });
+
+  if (modoCaptura) {
+    prepararCaptura();
+  } else {
+    win.once('ready-to-show', () => {
+      win.show();
+      if (args['teste-janela']) testarJanela();
+    });
+  }
+
+  win.on('moved', () => {
+    const [x, y] = win.getPosition();
+    config.posicoes[modoAtual()] = { x, y };
+    salvarConfig();
+  });
+  win.on('close', (e) => {
+    if (!saindo) {
+      e.preventDefault();
+      win.hide();
+      atualizarMenuBandeja();
+    }
+  });
+  win.on('show', atualizarMenuBandeja);
+  win.on('hide', atualizarMenuBandeja);
+  win.webContents.on('did-finish-load', enviarEstado);
+}
+
+function prepararCaptura() {
+  let ultimoQuadro = null;
+  win.webContents.setFrameRate(30);
+  win.webContents.on('paint', (_e, _sujo, imagem) => { ultimoQuadro = imagem; });
+  win.webContents.on('console-message', (e) => console.log('[renderer]', e.message));
+  win.webContents.once('did-finish-load', () => {
+    setTimeout(async () => {
+      let imagem = await win.webContents.capturePage();
+      if (imagem.isEmpty() && ultimoQuadro) imagem = ultimoQuadro;
+      fs.writeFileSync(args.screenshot, imagem.toPNG());
+      console.log('captura salva em', args.screenshot);
+      saindo = true;
+      app.quit();
+    }, Number(args.espera ?? 2500));
+  });
+}
+
+// --teste-janela: percorre fixar / compacto / voltar / desafixar numa janela real e registra
+async function testarJanela() {
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+  const foto = (etapa) => {
+    const b = win.getBounds();
+    console.log(`${etapa.padEnd(22)} fixado=${win.isAlwaysOnTop()} compacto=${config.compacto} bounds=${b.x},${b.y} ${b.width}x${b.height}`);
+  };
+  await pausa(1200);
+  foto('inicio');
+  definirFixado(true); await pausa(400); foto('fixar');
+  definirCompacto(true); await pausa(600); foto('compacto');
+  definirCompacto(false); await pausa(600); foto('normal de novo');
+  definirFixado(false); await pausa(300); foto('desafixar');
+  const tela = screen.getPrimaryDisplay();
+  console.log(`monitor: ${tela.workArea.width}x${tela.workArea.height} escala=${tela.scaleFactor}`);
+  saindo = true;
+  app.quit();
+}
+
+function estadoJanela() {
+  return { fixado: config.fixado, compacto: config.compacto, autostart: autostartLigado() };
+}
+
+function enviarEstado() {
+  if (win && !win.isDestroyed()) win.webContents.send('janela:estado', estadoJanela());
+  atualizarMenuBandeja();
+}
+
+function definirFixado(valor) {
+  config.fixado = valor;
+  win.setAlwaysOnTop(valor, 'floating');
+  salvarConfig();
+  enviarEstado();
+}
+
+function definirCompacto(valor) {
+  if (valor === config.compacto) return;
+  const b = win.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  // ancora no canto da tela de que a janela esta mais perto
+  const direita = b.x + b.width / 2 > wa.x + wa.width / 2;
+  const embaixo = b.y + b.height / 2 > wa.y + wa.height / 2;
+  const t = TAMANHO[valor ? 'compacto' : 'normal'];
+  const limitar = (v, min, max) => Math.max(min, Math.min(max, v));
+  const x = limitar(direita ? b.x + b.width - t.width : b.x, wa.x, wa.x + wa.width - t.width);
+  const y = limitar(embaixo ? b.y + b.height - t.height : b.y, wa.y, wa.y + wa.height - t.height);
+
+  config.compacto = valor;
+  enviarEstado();
+  win.setBounds({ x, y, width: t.width, height: t.height });
+  config.posicoes[modoAtual()] = { x, y };
+  salvarConfig();
+}
+
+function mostrarJanela() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function alternarVisivel() {
+  if (!win) return;
+  if (win.isVisible() && !win.isMinimized()) win.hide();
+  else mostrarJanela();
+}
+
+// ---------------------------------------------------------------- iniciar com o Windows
+
+function opcoesLogin() {
+  return app.isPackaged
+    ? { path: process.execPath, args: [], name: NOME_AUTOSTART }
+    : { path: process.execPath, args: [app.getAppPath()], name: NOME_AUTOSTART };
+}
+
+function autostartLigado() {
+  try {
+    return app.getLoginItemSettings(opcoesLogin()).openAtLogin;
+  } catch {
+    return false;
+  }
+}
+
+function definirAutostart(valor) {
+  app.setLoginItemSettings({ openAtLogin: valor, ...opcoesLogin() });
+  enviarEstado();
+}
+
+// ---------------------------------------------------------------- bandeja
+
+function atualizarMenuBandeja() {
+  if (!tray || !config) return;
+  const visivel = win && win.isVisible() && !win.isMinimized();
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: visivel ? 'Esconder' : 'Mostrar', click: alternarVisivel },
+    { type: 'separator' },
+    { label: 'Fixar por cima de tudo', type: 'checkbox', checked: config.fixado, click: (i) => definirFixado(i.checked) },
+    { label: 'Modo compacto', type: 'checkbox', checked: config.compacto, click: (i) => definirCompacto(i.checked) },
+    { label: 'Trocar a cena de hoje', click: () => win?.webContents.send('cena:trocar') },
+    { label: 'Atualizar a agenda agora', click: iniciarLeitura },
+    { type: 'separator' },
+    { label: 'Iniciar com o Windows', type: 'checkbox', checked: autostartLigado(), click: (i) => definirAutostart(i.checked) },
+    { type: 'separator' },
+    { label: 'Sair', click: () => { saindo = true; app.quit(); } },
+  ]));
+}
+
+function criarBandeja() {
+  tray = new Tray(nativeImage.createFromPath(caminhoIcone()));
+  tray.setToolTip('Agenda Pixel');
+  tray.on('click', alternarVisivel);
+  atualizarMenuBandeja();
+}
+
+// ---------------------------------------------------------------- Outlook
+
+let filho = null;
+let timerReinicio = null;
+let ultimoBom = null;
+let ultimoErro = null;
+
+function caminhoScript() {
+  // empacotado, o .ps1 fica fora do asar (o PowerShell nao le dentro dele)
+  return path.join(__dirname, 'outlook', 'agenda.ps1').replace('app.asar', 'app.asar.unpacked');
+}
+
+function pacoteAgenda() {
+  return {
+    eventos: ultimoBom?.eventos ?? null,
+    atualizadoEm: ultimoBom?.atualizadoEm ?? null,
+    erro: ultimoErro,
+    demo: Boolean(args.demo),
+  };
+}
+
+function enviarAgenda() {
+  if (win && !win.isDestroyed()) win.webContents.send('agenda', pacoteAgenda());
+}
+
+function receberLinha(linha) {
+  let dados;
+  try {
+    dados = JSON.parse(linha.replace(/^﻿/, ''));
+  } catch {
+    return;
+  }
+  if (dados.ok) {
+    const ev = dados.eventos;
+    ultimoBom = { eventos: Array.isArray(ev) ? ev : ev ? [ev] : [], atualizadoEm: dados.atualizadoEm };
+    ultimoErro = null;
+  } else {
+    ultimoErro = dados.erro || 'erro desconhecido';
+  }
+  enviarAgenda();
+}
+
+function pararLeitura() {
+  clearTimeout(timerReinicio);
+  if (filho) {
+    const f = filho;
+    filho = null;
+    f.kill();
+  }
+}
+
+function iniciarLeitura() {
+  if (args.demo) {
+    receberLinha(JSON.stringify(agendaDemo(String(args.demo))));
+    return;
+  }
+  pararLeitura();
+  const proc = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-File', caminhoScript(), '-Loop', '-Intervalo', String(INTERVALO_OUTLOOK_S),
+  ], { windowsHide: true });
+  filho = proc;
+  readline.createInterface({ input: proc.stdout }).on('line', receberLinha);
+  proc.stderr.on('data', (d) => console.error('[outlook]', String(d).trim()));
+  proc.on('exit', () => {
+    if (filho !== proc) return; // foi parado de proposito
+    filho = null;
+    if (!saindo) timerReinicio = setTimeout(iniciarLeitura, ESPERA_REINICIO_MS);
+  });
+}
+
+// ---------------------------------------------------------------- demonstracao
+
+function isoLocal(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  const fuso = -d.getTimezoneOffset();
+  const sinal = fuso >= 0 ? '+' : '-';
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+    + `${sinal}${p(Math.floor(Math.abs(fuso) / 60))}:${p(Math.abs(fuso) % 60)}`;
+}
+
+function agendaDemo(cenario) {
+  const agora = Date.now();
+  const MIN = 60_000;
+  const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+  const amanha = (h, m) => { const d = new Date(hoje0); d.setDate(d.getDate() + 1); d.setHours(h, m); return d.getTime(); };
+  const ev = (iniMs, durMin, titulo, extra = {}) => ({
+    titulo, inicio: isoLocal(iniMs), fim: isoLocal(iniMs + durMin * MIN), local: 'Microsoft Teams',
+    diaInteiro: false, ocupado: 2, recorrente: false, reuniao: true, ...extra,
+  });
+  const daqui = (min) => agora + min * MIN;
+  const diaInteiro = { titulo: 'Fechamento do mês', inicio: isoLocal(hoje0.getTime()), fim: isoLocal(hoje0.getTime() + 1440 * MIN), local: '', diaInteiro: true, ocupado: 0, recorrente: false, reuniao: false };
+  const cenarios = {
+    agora: [diaInteiro, ev(daqui(-120), 30, 'Daily do time'), ev(daqui(-14), 30, 'Revisão das invoices do trimestre'),
+      ev(daqui(5.2), 30, 'Alinhamento com Operações'), ev(daqui(48), 45, 'Planejamento da sprint', { ocupado: 1 }),
+      ev(daqui(190), 60, 'Comitê de investimentos'), ev(amanha(9, 30), 30, 'Atualização semanal')],
+    perto: [ev(daqui(-90), 30, 'Daily do time'), ev(daqui(23.7), 30, 'Migração do sistema'),
+      ev(daqui(150), 90, 'Reunião empresarial'), ev(amanha(9, 0), 15, 'Atualização semanal')],
+    longe: [ev(daqui(-200), 30, 'Daily do time'), ev(daqui(200), 60, 'Reunião empresarial'), ev(amanha(10, 0), 30, 'Weekly - Desenvolvimento')],
+    livre: [ev(daqui(-300), 30, 'Daily do time'), ev(daqui(-120), 60, 'Revisão de código'), ev(amanha(9, 0), 15, 'Atualização semanal')],
+    alerta: [ev(daqui(-90), 30, 'Daily do time'), ev(daqui(5.1), 30, 'Migração do sistema'), ev(daqui(120), 60, 'Reunião empresarial')],
+    vazio: [],
+  };
+  if (cenario === 'erro') return { ok: false, erro: 'Outlook nao respondeu (demonstracao)' };
+  return { ok: true, atualizadoEm: isoLocal(agora), eventos: cenarios[cenario] ?? cenarios.agora };
+}
+
+// ---------------------------------------------------------------- IPC
+
+ipcMain.handle('agenda:ultima', () => pacoteAgenda());
+ipcMain.handle('janela:estado', () => estadoJanela());
+ipcMain.on('agenda:atualizar', iniciarLeitura);
+ipcMain.on('janela:fixar', () => definirFixado(!config.fixado));
+ipcMain.on('janela:compacto', () => definirCompacto(!config.compacto));
+ipcMain.on('janela:minimizar', () => win?.minimize());
+ipcMain.on('janela:esconder', () => win?.hide());
+ipcMain.on('alerta5min', () => {
+  if (!win || modoCaptura) return;
+  // fixada por cima ou em foco, a pessoa ja esta vendo: nada de piscar
+  const naFrente = win.isVisible() && !win.isMinimized() && (win.isFocused() || config.fixado);
+  if (naFrente) return;
+  win.flashFrame(true);
+  setTimeout(() => win && !win.isDestroyed() && win.flashFrame(false), DURACAO_PISCAR_MS);
+});
+
+// ---------------------------------------------------------------- ciclo de vida
+
+if (!modoCaptura && !modoTeste && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', mostrarJanela);
+  app.whenReady().then(() => {
+    const primeiraVez = !fs.existsSync(arquivoConfig());
+    config = carregarConfig();
+    if (args.compacto) config.compacto = true;
+    if (args.fixado) config.fixado = true;
+    criarJanela();
+    if (!modoCaptura) criarBandeja();
+    if (primeiraVez && app.isPackaged && !modoCaptura && !modoTeste) {
+      // "iniciar com o Windows" vem ligado na primeira execucao do .exe; desliga pela bandeja
+      definirAutostart(true);
+      salvarConfig();
+    }
+    iniciarLeitura();
+    powerMonitor.on('resume', iniciarLeitura);
+    powerMonitor.on('unlock-screen', iniciarLeitura);
+  });
+  app.on('before-quit', () => {
+    saindo = true;
+    pararLeitura();
+  });
+  app.on('window-all-closed', () => app.quit());
+}

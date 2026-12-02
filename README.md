@@ -1,0 +1,112 @@
+# Agenda Pixel
+
+Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada em cima.
+
+- **Hoje:** a reunião em andamento (com barra de quanto falta), a próxima, e a lista do dia com a
+  linha do "agora" andando.
+- **Menos de 1h:** contagem regressiva `mm:ss` com barra enchendo.
+- **Nada mais hoje:** a próxima reunião com o dia ("amanhã · 09:00", "seg 07/12 · 14:00").
+- **5 min antes:** a borda do cartão esquenta para âmbar (três pulsos e fica), a cena faz um
+  aceno discreto e, se a janela estiver minimizada ou atrás, o ícone da barra de tarefas pisca por
+  5 s. Sem som.
+- **Fixar por cima de tudo** (alfinete) ou comportamento normal de janela.
+- **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem.
+- **Bandeja:** mostrar/esconder, fixar, compacto, trocar a cena de hoje, atualizar, iniciar com o
+  Windows, sair. Fechar a janela só esconde; o app continua na bandeja.
+
+## Cenas
+
+A cena muda a cada dia: a data é a semente do sorteio, então o mesmo dia mostra sempre a mesma
+cena (inclusive se o app reiniciar) e a meia-noite troca com um dissolve. O céu segue a hora real
+(amanhecer, dia, pôr do sol, noite com estrelas e estrela cadente), e o resto da cena é tingido
+junto.
+
+| Cena | O que sorteia | O que acontece |
+|---|---|---|
+| **Paisagem** | bioma (campo florido, floresta, beira de lago), montanhas, lado da árvore, bichos | coelhos, raposa perseguindo coelho, ouriço, patos no lago, pássaros, borboletas de dia, vaga-lumes à noite |
+| **Xadrez** | acabamento (madeira, mármore, jade), cores das peças, ordem das partidas | tabuleiro isométrico numa ilha flutuante repetindo partidas históricas até o mate; peça capturada cai nas nuvens; lanternas acesas à noite |
+
+Partidas (todas validadas no `chess.js` e terminando em mate): Ópera (Morphy, 1858), Imortal
+(Anderssen, 1851), Sempre-Viva (Anderssen, 1852), Réti × Tartakower (1910), Jogo do Século
+(Byrne × Fischer, 1956), mate de Legal (1750).
+
+Toda a arte é gerada por código (sprites em mapa de caracteres e pintura procedural). Não há
+arquivo de imagem além do ícone, que também é gerado (`npm run gerar-icone`).
+
+## De onde vem a agenda
+
+`outlook/agenda.ps1` lê o calendário padrão do **Outlook clássico** por COM (o novo Outlook não
+tem COM) e fica em loop, uma leitura por minuto. Se o Outlook estiver fechado, ele sobe escondido
+e sincroniza com o Exchange; na primeira vez isso pode levar alguns minutos. Nada sai da máquina.
+
+- Janela lida: de hoje 00:00 a hoje + 14 dias, com recorrências expandidas.
+- Fora: reuniões canceladas e recusadas. "Talvez" aparece com a marca TALVEZ.
+- Não lê corpo nem participantes (são os campos que disparam o aviso de segurança do Outlook).
+
+Teste do script sozinho:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File outlook\agenda.ps1
+```
+
+## Rodar
+
+```powershell
+npm install
+npm start            # usa scripts/iniciar.mjs (tira o ELECTRON_RUN_AS_NODE que o VS Code deixa no ambiente)
+npm run empacotar    # gera empacotado\AgendaPixel-win32-x64\AgendaPixel.exe
+```
+
+O `.exe` liga "Iniciar com o Windows" na primeira execução (desliga pela bandeja). As
+preferências (fixado, compacto, posição de cada modo) ficam em `%APPDATA%\Agenda Pixel\settings.json`.
+
+## Flags de depuração
+
+| Flag | Para quê |
+|---|---|
+| `--demo[=agora\|perto\|alerta\|longe\|livre\|vazio\|erro]` | agenda falsa, sem Outlook (`alerta`: reunião daqui a 5 min) |
+| `--hora=19.5` | força a hora do céu |
+| `--data=2026-12-25` | simula outro dia no sorteio |
+| `--cena=xadrez\|paisagem`, `--bioma=lago`, `--partida=opera` | força cena, bioma, primeira partida |
+| `--acelerar=10` | roda a cena 10x mais rápido |
+| `--fps=15` | muda o ritmo da cena (padrão 20) |
+| `--compacto`, `--fixado` | abre no modo compacto / fixado por cima |
+| `--screenshot=arquivo.png --espera=3000` | renderiza fora da tela, salva a imagem e sai |
+| `--teste-janela` | abre, fixa, compacta, volta, desafixa e registra cada etapa |
+| `--isolado` | roda ao lado do app instalado, com preferências à parte e sem gravá-las |
+
+## Desempenho
+
+Medido com a janela visível: de 0,4% a 0,7% da CPU da máquina (14 núcleos), ou 5–10% de um
+núcleo; o máximo é o xadrez à noite. O que segura o custo:
+
+- a cena roda a 20 fps por um timer, que pede um quadro por vez; com a janela escondida ou
+  encoberta o Chromium não desenha e o laço para;
+- o quadro é montado fora da tela e só vai para a janela quando algum pixel muda (entre um lance
+  e outro do xadrez quase nada se move);
+- nada de animação CSS infinita: as piscadas trocam uma classe uma vez por segundo. Animação
+  infinita deixava o compositor redesenhando a janela a 60 Hz;
+- o painel só reescreve texto que mudou.
+
+```powershell
+npm run validar-partidas   # cada PGN legal até o fim e terminando em mate
+npm run sorteio            # cena sorteada nos próximos 30 dias
+```
+
+## Estrutura
+
+```
+main.js                 janela, fixar, compacto, bandeja, autostart, leitura do Outlook, alerta
+preload.js              ponte segura com o renderer
+outlook/agenda.ps1      Outlook (COM) -> JSON
+renderer/app.js         estados da agenda, contagem, timeline, pílula
+renderer/scene/         motor (escala inteira, 30 fps, tingimento, dissolve), céu, sorteio, sprites
+renderer/scene/templates/
+  paisagem.js, criaturas.js
+  xadrez.js, tabuleiro.js, pecas.js, games.js
+```
+
+Template novo: um arquivo em `renderer/scene/templates/` com `atualizar`, `desenharFundo`,
+`desenharMundo`, `tinta`, `definirAlerta`, `desenharMini` e `legenda`, mais uma linha em
+`templates/index.js`. Com mais um template o sorteio de todos os dias muda (a semente divide pelo
+número de cenas).

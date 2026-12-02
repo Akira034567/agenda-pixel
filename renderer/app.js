@@ -1,0 +1,597 @@
+// Painel da agenda: o que esta acontecendo, a proxima reuniao, a contagem abaixo de 1h,
+// a timeline de hoje e a pilula do modo compacto. A cena pixel art vem de scene/engine.js.
+import { criarCena } from './scene/engine.js';
+
+const api = window.agendaApi;
+const params = new URLSearchParams(location.search);
+
+const SEG = 1000;
+const MIN = 60 * SEG;
+const HORA = 60 * MIN;
+const LIMITE_CONTAGEM = HORA;
+const LIMITE_ALERTA = 5 * MIN;
+const ATENTO = 15 * MIN;
+const SEGMENTOS = 24;
+
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ relogio da cena
+
+const horaForcada = params.has('hora') ? Number(params.get('hora')) : null;
+
+function relogioCena() {
+  const d = new Date();
+  if (horaForcada !== null && !Number.isNaN(horaForcada)) {
+    const h = Math.floor(horaForcada);
+    d.setHours(h, Math.round((horaForcada - h) * 60));
+  }
+  return d;
+}
+
+function chaveData(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const cena = criarCena({
+  container: $('cena'),
+  canvas: $('tela'),
+  mini: $('mini'),
+  relogio: relogioCena,
+  chaveDia: () => params.get('data') || chaveData(new Date()),
+  cenaForcada: params.get('cena'),
+  aceleracao: Number(params.get('acelerar')) || 1,
+  fps: Number(params.get('fps')) || undefined,
+  depuracao: { partida: params.get('partida'), bioma: params.get('bioma') },
+});
+
+// ------------------------------------------------------------------ formatacao
+
+const fmtHora = (d) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+function inicioDia(d) {
+  const r = new Date(d);
+  r.setHours(0, 0, 0, 0);
+  return r;
+}
+
+function fmtDuracao(ms) {
+  const min = Math.max(1, Math.ceil(ms / MIN));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`;
+}
+
+function fmtContagem(ms) {
+  const s = Math.max(0, Math.ceil(ms / SEG));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function rotuloDia(d, agora) {
+  const dias = Math.round((inicioDia(d) - inicioDia(agora)) / (24 * HORA));
+  if (dias <= 0) return 'hoje';
+  if (dias === 1) return 'amanhã';
+  const dm = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  if (dias < 7) return `${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${dm}`;
+  return dm;
+}
+
+function fmtData(d) {
+  const sem = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  const dia = d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '').replace(' de ', ' ');
+  return `${sem}, ${dia}`;
+}
+
+function intervalo(e) {
+  const local = e.local ? ` · ${e.local}` : '';
+  return `${fmtHora(e.inicio)} – ${fmtHora(e.fim)}${local}`;
+}
+
+function urgencia(ms) {
+  if (ms <= LIMITE_ALERTA) return 'quente';
+  if (ms <= ATENTO) return 'atento';
+  return 'calmo';
+}
+
+// ------------------------------------------------------------------ pecas de DOM
+
+// escreve so' quando muda: reescrever o mesmo texto ainda custa layout e pintura a cada segundo
+function texto(alvo, valor) {
+  if (alvo.textContent !== valor) alvo.textContent = valor;
+}
+
+function classe(alvo, valor) {
+  if (alvo.className !== valor) alvo.className = valor;
+}
+
+// troca o conteudo (texto + <b>) so' quando a chave muda
+function conteudo(alvo, chave, ...partes) {
+  if (alvo.dataset.chave === chave) return;
+  alvo.dataset.chave = chave;
+  alvo.replaceChildren(...partes);
+}
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+class Rolo {
+  // digitos que rolam quando mudam
+  constructor(alvo) {
+    this.alvo = alvo;
+    this.slots = [];
+  }
+
+  definir(texto) {
+    while (this.slots.length < texto.length) {
+      const s = el('span', 'slot');
+      this.alvo.appendChild(s);
+      this.slots.push({ el: s, ch: null });
+    }
+    while (this.slots.length > texto.length) this.slots.pop().el.remove();
+    [...texto].forEach((ch, i) => {
+      const slot = this.slots[i];
+      if (slot.ch === ch) return;
+      slot.el.classList.toggle('sep', ch === ':');
+      const novo = el('span', 'dig', ch);
+      if (slot.ch !== null) {
+        const velho = slot.el.lastElementChild;
+        if (velho) {
+          velho.classList.add('sai');
+          setTimeout(() => velho.remove(), 350);
+        }
+        novo.classList.add('entra');
+      }
+      slot.el.appendChild(novo);
+      slot.ch = ch;
+    });
+  }
+}
+
+function criarBarra(tipo) {
+  const b = el('div', `barra ${tipo}`);
+  for (let i = 0; i < SEGMENTOS; i++) b.appendChild(el('i'));
+  return b;
+}
+
+function definirBarra(barra, fracao) {
+  const n = Math.round(Math.max(0, Math.min(1, fracao)) * SEGMENTOS);
+  [...barra.children].forEach((s, i) => s.classList.toggle('on', i < n));
+}
+
+// ------------------------------------------------------------------ estado
+
+let pacote = null;
+let eventos = null;
+const alertados = new Set();
+
+function normalizar(lista) {
+  return (lista || [])
+    .map((e) => ({
+      titulo: String(e.titulo || '(sem título)').trim() || '(sem título)',
+      inicio: new Date(e.inicio),
+      fim: new Date(e.fim),
+      local: String(e.local || '').trim(),
+      diaInteiro: Boolean(e.diaInteiro),
+      tentativa: e.ocupado === 1,
+      chave: `${e.titulo}|${e.inicio}`,
+    }))
+    .filter((e) => !Number.isNaN(e.inicio.getTime()) && !Number.isNaN(e.fim.getTime()))
+    .sort((a, b) => a.inicio - b.inicio);
+}
+
+function situacao(agora) {
+  const hoje0 = inicioDia(agora);
+  const amanha0 = new Date(hoje0.getTime() + 24 * HORA);
+  const comHora = eventos.filter((e) => !e.diaInteiro);
+  return {
+    doDia: comHora.filter((e) => e.inicio < amanha0 && e.fim > hoje0),
+    diaInteiro: eventos.filter((e) => e.diaInteiro && e.inicio < amanha0 && e.fim > hoje0),
+    atuais: comHora.filter((e) => e.inicio <= agora && agora < e.fim),
+    proxima: comHora.find((e) => e.inicio > agora) ?? null,
+    amanha0,
+  };
+}
+
+// ------------------------------------------------------------------ destaque
+
+let chaveDestaque = '';
+let ref = {};
+
+function modoDestaque(s, agora) {
+  if (s.atuais.length) return 'agora';
+  if (s.proxima && s.proxima.inicio - agora <= LIMITE_CONTAGEM) return 'perto';
+  if (s.proxima && s.proxima.inicio < s.amanha0) return 'hoje';
+  return 'livre';
+}
+
+function montarDestaque(modo, s, agora) {
+  const alvo = $('destaque');
+  alvo.replaceChildren();
+  ref = { modo };
+
+  if (modo === 'agora') {
+    ref.atuais = s.atuais.slice(0, 2).map((e) => {
+      const card = el('div', 'card agora');
+      const rotulo = el('div', 'rotulo');
+      rotulo.append(el('span', 'ao-vivo'), 'AGORA');
+      if (e.tentativa) rotulo.append(el('span', 'tentativa-tag', 'TALVEZ'));
+      const barra = criarBarra('hp');
+      const resta = el('div', 'resta');
+      const restaTxt = el('span');
+      resta.append(restaTxt, el('span', '', `até ${fmtHora(e.fim)}`));
+      card.append(rotulo, el('div', 'titulo', e.titulo), el('div', 'sub', intervalo(e)), barra, resta);
+      alvo.appendChild(card);
+      return { e, card, barra, restaTxt };
+    });
+    const p = s.proxima;
+    if (p && p.inicio - agora <= LIMITE_CONTAGEM) {
+      ref.depois = el('div', 'depois');
+      ref.depoisConta = el('b');
+      ref.depois.append(el('span', '', `depois · ${fmtHora(p.inicio)} ${p.titulo}`), ref.depoisConta);
+      ref.atuais.at(-1).card.appendChild(ref.depois);
+    }
+    ref.card = ref.atuais[0].card;
+    return;
+  }
+
+  const card = el('div', `card ${modo}`);
+  ref.card = card;
+
+  if (modo === 'perto') {
+    const p = s.proxima;
+    const rotulo = el('div', 'rotulo', 'PRÓXIMA EM');
+    if (p.tentativa) rotulo.append(el('span', 'tentativa-tag', 'TALVEZ'));
+    const linha = el('div', 'linha-conta');
+    const contagem = el('div', 'contagem');
+    const quando = el('div', 'quando');
+    quando.append('às', el('b', '', fmtHora(p.inicio)));
+    linha.append(contagem, quando);
+    ref.rolo = new Rolo(contagem);
+    ref.barra = criarBarra('xp');
+    card.append(rotulo, linha, el('div', 'titulo', p.titulo), el('div', 'sub', intervalo(p)), ref.barra);
+  } else if (modo === 'hoje') {
+    const p = s.proxima;
+    const rotulo = el('div', 'rotulo', 'PRÓXIMA');
+    if (p.tentativa) rotulo.append(el('span', 'tentativa-tag', 'TALVEZ'));
+    ref.sub = el('div', 'sub');
+    card.append(rotulo, el('div', 'titulo grande', p.titulo), ref.sub);
+  } else {
+    const teveReuniao = s.doDia.length > 0;
+    const titulo = el('div', 'livre-titulo', teveReuniao ? 'Fim das reuniões de hoje!' : 'Dia livre! ');
+    const brilhos = el('span');
+    for (let i = 0; i < 3; i++) brilhos.append(el('span', 'brilho', '✦'));
+    titulo.append(' ', brilhos);
+    const sub = el('div', 'sub');
+    const p = s.proxima;
+    if (p) {
+      sub.append('Próxima: ', el('b', '', `${rotuloDia(p.inicio, agora)} · ${fmtHora(p.inicio)}`), ` — ${p.titulo}`);
+    } else {
+      sub.textContent = 'Nada marcado nas próximas duas semanas.';
+    }
+    card.append(el('div', 'rotulo', 'HOJE'), titulo, sub);
+  }
+  alvo.appendChild(card);
+}
+
+function atualizarDestaque(s, agora) {
+  if (ref.modo === 'agora') {
+    for (const a of ref.atuais) {
+      const total = a.e.fim - a.e.inicio;
+      const resta = a.e.fim - agora;
+      const frac = total > 0 ? resta / total : 0;
+      definirBarra(a.barra, frac);
+      a.barra.classList.toggle('meio', frac <= 0.5 && frac > 0.2);
+      a.barra.classList.toggle('fim', frac <= 0.2);
+      const dur = fmtDuracao(resta);
+      conteudo(a.restaTxt, dur, 'termina em ', el('b', '', dur));
+    }
+    if (ref.depois && s.proxima) {
+      const ms = s.proxima.inicio - agora;
+      texto(ref.depoisConta, fmtContagem(ms));
+      ref.depois.classList.toggle('atento', ms <= ATENTO);
+    }
+  } else if (ref.modo === 'perto') {
+    const ms = s.proxima.inicio - agora;
+    ref.rolo.definir(fmtContagem(ms));
+    definirBarra(ref.barra, 1 - ms / LIMITE_CONTAGEM);
+    ref.card.classList.remove('calmo', 'atento', 'quente');
+    ref.card.classList.add(urgencia(ms));
+  } else if (ref.modo === 'hoje') {
+    const p = s.proxima;
+    const local = p.local ? ` · ${p.local}` : '';
+    const resto = ` · daqui ${fmtDuracao(p.inicio - agora)}${local}`;
+    conteudo(ref.sub, resto, el('b', '', `às ${fmtHora(p.inicio)}`), resto);
+  }
+}
+
+function renderDestaque(s, agora) {
+  const modo = modoDestaque(s, agora);
+  const p = s.proxima;
+  const chave = [modo, s.atuais.map((e) => e.chave).join(','), p?.chave ?? '',
+    modo === 'agora' && p ? p.inicio - agora <= LIMITE_CONTAGEM : '', s.doDia.length, rotuloDia(p?.inicio ?? agora, agora)].join('|');
+  if (chave !== chaveDestaque) {
+    chaveDestaque = chave;
+    montarDestaque(modo, s, agora);
+  }
+  atualizarDestaque(s, agora);
+}
+
+function renderSemDados() {
+  const chave = `sem|${pacote?.erro ?? ''}`;
+  if (chave === chaveDestaque) return;
+  chaveDestaque = chave;
+  const card = el('div', 'card');
+  if (pacote?.erro) {
+    card.append(el('div', 'rotulo', 'OUTLOOK'), el('div', 'titulo', 'O Outlook não respondeu'),
+      el('div', 'sub quebra', 'Tentando de novo em instantes. O Outlook clássico precisa estar instalado e com perfil.'));
+  } else {
+    const titulo = el('div', 'titulo', 'Abrindo a sua agenda');
+    card.append(el('div', 'rotulo', 'OUTLOOK'), titulo,
+      el('div', 'sub quebra', 'Na primeira vez o Outlook pode levar uns minutos para sincronizar.'));
+    ref = { card, carregando: titulo };
+    $('destaque').replaceChildren(card);
+    $('timeline').replaceChildren();
+    $('resumo').textContent = '';
+    return;
+  }
+  ref = { card };
+  $('destaque').replaceChildren(card);
+  $('timeline').replaceChildren();
+  $('resumo').textContent = '';
+}
+
+// ------------------------------------------------------------------ timeline
+
+let chaveTimeline = '';
+let itens = new Map();
+let linhaAgora = null;
+
+function renderTimeline(s, agora) {
+  const lista = $('timeline');
+  const chave = s.doDia.map((e) => e.chave).join(',');
+  if (chave !== chaveTimeline) {
+    const primeiraVez = chaveTimeline === '';
+    chaveTimeline = chave;
+    itens = new Map();
+    lista.replaceChildren();
+    if (!s.doDia.length) {
+      lista.appendChild(el('li', 'vazio', 'Nenhuma reunião hoje.'));
+    }
+    s.doDia.forEach((e, i) => {
+      const li = el('li', 'item');
+      if (!primeiraVez || i < 12) {
+        li.classList.add('anima');
+        li.style.animationDelay = `${i * 60}ms`;
+      }
+      li.classList.toggle('tentativa', e.tentativa);
+      const d = el('span', 'd');
+      li.append(el('span', 'h', fmtHora(e.inicio)), el('span', 'marca'), el('span', 't', e.titulo), d);
+      li.title = `${e.titulo}\n${intervalo(e)}`;
+      lista.appendChild(li);
+      itens.set(e.chave, { e, li, d });
+    });
+    linhaAgora = el('li', 'agora-linha');
+    linhaAgora.appendChild(el('span'));
+  }
+
+  let primeiraFutura = null;
+  for (const { e, li, d } of itens.values()) {
+    const passada = e.fim <= agora;
+    const atual = e.inicio <= agora && agora < e.fim;
+    li.classList.toggle('passada', passada);
+    li.classList.toggle('atual', atual);
+    li.classList.toggle('futura', !passada && !atual);
+    if (atual) {
+      // em passos de 1%: a barra anda sem repintar a cada segundo
+      const p = `${Math.floor(((agora - e.inicio) / (e.fim - e.inicio)) * 100)}%`;
+      if (li.style.getPropertyValue('--p') !== p) li.style.setProperty('--p', p);
+      texto(d, 'agora');
+    } else {
+      if (li.style.getPropertyValue('--p')) li.style.removeProperty('--p');
+      texto(d, passada ? '' : `em ${fmtDuracao(e.inicio - agora)}`);
+    }
+    if (!passada && !atual && !primeiraFutura) primeiraFutura = li;
+  }
+
+  if (itens.size) {
+    texto(linhaAgora.firstChild, `agora · ${fmtHora(agora)}`);
+    if (primeiraFutura) {
+      if (linhaAgora.nextSibling !== primeiraFutura) lista.insertBefore(linhaAgora, primeiraFutura);
+    } else if (lista.lastChild !== linhaAgora) {
+      lista.appendChild(linhaAgora);
+    }
+    manterAgoraVisivel(lista);
+  }
+
+  const restam = s.doDia.filter((e) => e.fim > agora).length;
+  texto($('resumo'), s.doDia.length
+    ? (restam ? `${restam} de ${s.doDia.length} pela frente` : `${s.doDia.length} concluída${s.doDia.length > 1 ? 's' : ''}`)
+    : '');
+}
+
+// rola a lista para o "agora" (com a reuniao atual, se houver) ficar a vista; respeita um
+// minuto de rolagem manual antes de voltar a mexer
+let rolagemManualEm = 0;
+$('timeline').addEventListener('wheel', () => { rolagemManualEm = Date.now(); }, { passive: true });
+
+function manterAgoraVisivel(lista) {
+  if (Date.now() - rolagemManualEm < MIN || lista.scrollHeight <= lista.clientHeight) return;
+  const atual = lista.querySelector('.item.atual');
+  const alvo = atual ?? linhaAgora;
+  const topo = alvo.offsetTop - lista.offsetTop - 28;
+  const fundo = linhaAgora.offsetTop - lista.offsetTop + 40;
+  if (topo < lista.scrollTop || fundo > lista.scrollTop + lista.clientHeight) {
+    lista.scrollTop = Math.max(0, topo);
+  }
+}
+
+function renderFaixas(s) {
+  const alvo = $('faixas');
+  const chave = s.diaInteiro.map((e) => e.chave).join(',');
+  if (alvo.dataset.chave === chave) return;
+  alvo.dataset.chave = chave;
+  alvo.replaceChildren(...s.diaInteiro.map((e) => el('span', 'faixa', `o dia todo · ${e.titulo}`)));
+}
+
+// ------------------------------------------------------------------ pilula
+
+function renderPilula(s, agora) {
+  const p = s.proxima;
+  const a = s.atuais[0];
+  let t;
+  let sub;
+  let conta = '';
+  let extra = '';
+  if (p && p.inicio - agora <= LIMITE_CONTAGEM) {
+    const ms = p.inicio - agora;
+    t = p.titulo;
+    sub = `às ${fmtHora(p.inicio)}${a ? ` · agora: ${a.titulo}` : p.local ? ` · ${p.local}` : ''}`;
+    conta = fmtContagem(ms);
+    extra = urgencia(ms);
+  } else if (a) {
+    t = a.titulo;
+    sub = `termina em ${fmtDuracao(a.fim - agora)}`;
+    conta = 'AGORA';
+    extra = 'agora';
+  } else if (p && p.inicio < s.amanha0) {
+    t = p.titulo;
+    sub = `às ${fmtHora(p.inicio)}${p.local ? ` · ${p.local}` : ''}`;
+    conta = fmtDuracao(p.inicio - agora);
+  } else {
+    t = s.doDia.length ? 'Fim das reuniões de hoje!' : 'Dia livre!';
+    sub = p ? `${rotuloDia(p.inicio, agora)} · ${fmtHora(p.inicio)} — ${p.titulo}` : 'nada nas próximas semanas';
+  }
+  texto($('p-titulo'), t);
+  texto($('p-sub'), sub);
+  texto($('p-conta'), conta);
+  classe($('p-conta'), `pilula-conta ${extra}`.trim());
+}
+
+function renderPilulaSemDados() {
+  texto($('p-titulo'), pacote?.erro ? 'Outlook sem resposta' : 'Abrindo a agenda…');
+  texto($('p-sub'), pacote?.erro ? 'tentando de novo' : 'sincronizando');
+  texto($('p-conta'), '');
+}
+
+// ------------------------------------------------------------------ alerta de 5 min
+
+function verificarAlerta(s, agora) {
+  const p = s.proxima;
+  const ativo = Boolean(p) && p.inicio - agora <= LIMITE_ALERTA;
+  cena.definirAlerta(ativo);
+  document.body.classList.toggle('em-alerta', ativo);
+  if (ref.modo === 'perto') ref.card.classList.toggle('alerta', ativo);
+  if (ativo && !alertados.has(p.chave)) {
+    alertados.add(p.chave);
+    api.alerta5min();
+    if (ref.modo === 'perto') ref.card.classList.add('pulsar');
+  }
+}
+
+// ------------------------------------------------------------------ rodape, relogio, legenda
+
+function renderRodape() {
+  let tipo = '';
+  let t;
+  if (pacote?.demo) {
+    tipo = 'demo';
+    t = 'modo demonstração';
+  } else if (!pacote || (!pacote.eventos && !pacote.erro)) {
+    t = 'conectando ao Outlook…';
+  } else if (pacote.erro && pacote.eventos) {
+    tipo = 'aviso';
+    t = `Outlook sem resposta · dado das ${fmtHora(new Date(pacote.atualizadoEm))}`;
+  } else if (pacote.erro) {
+    tipo = 'erro';
+    t = 'Outlook sem resposta';
+  } else {
+    t = `Outlook · atualizado às ${fmtHora(new Date(pacote.atualizadoEm))}`;
+  }
+  classe($('status'), `status ${tipo}`.trim());
+  texto($('status'), t);
+}
+
+function renderRelogio(agora) {
+  texto($('data'), fmtData(agora));
+  const [h, m] = fmtHora(agora).split(':');
+  const hora = $('hora');
+  if (hora.dataset.v !== `${h}${m}`) {
+    hora.dataset.v = `${h}${m}`;
+    hora.replaceChildren(h, el('i', '', ':'), m);
+  }
+}
+
+function renderLegenda() {
+  const l = cena.legenda();
+  const caixa = $('legenda');
+  if (caixa.hidden !== !l) caixa.hidden = !l;
+  if (!l) return;
+  texto($('legenda-titulo'), l.titulo);
+  texto($('legenda-lance'), l.lance ?? '');
+}
+
+// piscadas e brilhos andam uma vez por segundo (ver .pisca e [data-brilho] no CSS)
+function marcarSegundo(agora) {
+  const seg = agora.getSeconds();
+  document.body.classList.toggle('pisca', seg % 2 === 1);
+  document.body.dataset.brilho = String(seg % 3);
+  if (ref.carregando) texto(ref.carregando, `Abrindo a sua agenda${'.'.repeat(seg % 4)}`);
+}
+
+// ------------------------------------------------------------------ laco principal
+
+function tique() {
+  const agora = new Date();
+  marcarSegundo(agora);
+  renderRelogio(agora);
+  if (eventos) {
+    const s = situacao(agora);
+    renderFaixas(s);
+    renderDestaque(s, agora);
+    renderTimeline(s, agora);
+    renderPilula(s, agora);
+    verificarAlerta(s, agora);
+  } else {
+    renderSemDados();
+    renderPilulaSemDados();
+  }
+  renderRodape();
+  renderLegenda();
+  setTimeout(tique, SEG - (Date.now() % SEG) + 5);
+}
+
+function receber(dados) {
+  pacote = dados;
+  if (dados?.eventos) {
+    eventos = normalizar(dados.eventos);
+    chaveDestaque = '';
+  }
+}
+
+function aplicarJanela(estado) {
+  document.body.classList.toggle('compacto', Boolean(estado.compacto));
+  $('app').classList.toggle('compacto', Boolean(estado.compacto));
+  for (const id of ['bt-fixar', 'p-fixar']) $(id).setAttribute('aria-pressed', String(Boolean(estado.fixado)));
+  cena.definirCompacto(Boolean(estado.compacto));
+}
+
+$('bt-fixar').addEventListener('click', () => api.alternarFixar());
+$('p-fixar').addEventListener('click', () => api.alternarFixar());
+$('bt-compacto').addEventListener('click', () => api.alternarCompacto());
+$('p-expandir').addEventListener('click', () => api.alternarCompacto());
+$('pilula').addEventListener('dblclick', () => api.alternarCompacto());
+$('bt-minimizar').addEventListener('click', () => api.minimizar());
+$('bt-fechar').addEventListener('click', () => api.esconder());
+$('bt-atualizar').addEventListener('click', () => api.atualizar());
+
+api.aoReceberAgenda(receber);
+api.aoMudarJanela(aplicarJanela);
+api.aoTrocarCena(() => cena.trocar());
+api.ultimaAgenda().then((d) => { if (d && (d.eventos || d.erro)) receber(d); });
+api.estadoJanela().then(aplicarJanela);
+tique();

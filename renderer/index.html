@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:">
+  <title>Agenda Pixel</title>
+  <link rel="stylesheet" href="../node_modules/@fontsource/pixelify-sans/400.css">
+  <link rel="stylesheet" href="../node_modules/@fontsource/pixelify-sans/600.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <section class="cena" id="cena">
+      <canvas id="tela"></canvas>
+      <header class="topo">
+        <div class="relogio">
+          <span class="data" id="data"></span>
+          <span class="hora" id="hora"></span>
+        </div>
+        <div class="botoes">
+          <button id="bt-fixar" class="bt-fixar" title="Fixar por cima de tudo" aria-pressed="false">
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M3 0h4v1H3zM3 1h1v3H3zM6 1h1v3H6zM4 1h2v3H4zM2 4h6v2H2zM4 6h2v1H4zM4 7h1v3H4z"/></svg>
+          </button>
+          <button id="bt-compacto" title="Modo compacto">
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M0 2h10v1H0zM0 7h10v1H0zM0 3h1v4H0zM9 3h1v4H9zM2 4h3v2H2z"/></svg>
+          </button>
+          <button id="bt-minimizar" title="Minimizar">
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M2 7h6v2H2z"/></svg>
+          </button>
+          <button id="bt-fechar" title="Esconder (o app continua na bandeja)">
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M1 1h2v2H1zM3 3h2v2H3zM5 5h2v2H5zM7 7h2v2H7zM7 1h2v2H7zM5 3h2v2H5zM3 5h2v2H3zM1 7h2v2H1z"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="legenda" id="legenda" hidden>
+        <span class="legenda-titulo" id="legenda-titulo"></span>
+        <span class="legenda-lance" id="legenda-lance"></span>
+      </div>
+    </section>
+
+    <main class="painel">
+      <div class="faixas" id="faixas"></div>
+      <div class="destaque" id="destaque"></div>
+      <div class="secao">
+        <span>HOJE</span>
+        <span class="secao-resumo" id="resumo"></span>
+      </div>
+      <ol class="timeline" id="timeline"></ol>
+      <footer class="rodape">
+        <span class="status" id="status"></span>
+        <button class="bt-atualizar" id="bt-atualizar" title="Ler o Outlook agora">↻</button>
+      </footer>
+    </main>
+
+    <section class="pilula" id="pilula">
+      <canvas id="mini"></canvas>
+      <div class="pilula-texto">
+        <div class="pilula-titulo" id="p-titulo"></div>
+        <div class="pilula-sub" id="p-sub"></div>
+      </div>
+      <div class="pilula-conta" id="p-conta"></div>
+      <div class="pilula-botoes">
+        <button id="p-fixar" class="bt-fixar" title="Fixar por cima de tudo" aria-pressed="false">
+          <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M3 0h4v1H3zM3 1h1v3H3zM6 1h1v3H6zM4 1h2v3H4zM2 4h6v2H2zM4 6h2v1H4zM4 7h1v3H4z"/></svg>
+        </button>
+        <button id="p-expandir" title="Voltar ao tamanho normal">
+          <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M0 0h10v1H0zM0 9h10v1H0zM0 1h1v8H0zM9 1h1v8H9zM4 2h2v1H4zM3 3h4v1H3zM2 4h6v1H2zM4 5h2v3H4z"/></svg>
+        </button>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

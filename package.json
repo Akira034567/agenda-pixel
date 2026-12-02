@@ -1,0 +1,24 @@
+{
+  "name": "agenda-pixel",
+  "version": "0.1.0",
+  "description": "Widget de agenda do Outlook com cena em pixel art",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/iniciar.mjs",
+    "demo": "node scripts/iniciar.mjs --demo",
+    "gerar-icone": "node scripts/gerar-icone.mjs",
+    "validar-partidas": "node scripts/validar-partidas.mjs",
+    "sorteio": "node scripts/sorteio-dias.mjs",
+    "empacotar": "electron-packager . AgendaPixel --platform=win32 --arch=x64 --out=empacotado --overwrite --tmpdir=empacotado/.tmp --asar.unpack=**/*.{ps1,ico} --icon=build/icone.ico --executable-name=AgendaPixel --ignore=^/empacotado --ignore=^/scripts --ignore=^/README.md"
+  },
+  "dependencies": {
+    "@fontsource/pixelify-sans": "5.3.0",
+    "@fontsource/press-start-2p": "5.3.0",
+    "chess.js": "1.4.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.0"
+  }
+}
