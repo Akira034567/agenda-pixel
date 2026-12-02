@@ -2,7 +2,8 @@
 // mesmo dia sorteia sempre a mesma coisa. Uso: node scripts/sorteio-dias.mjs [dias] [AAAA-MM-DD]
 import { sortearDia, escolher } from '../renderer/scene/sorteio.js';
 
-const IDS = ['paisagem', 'xadrez'];
+// mesma ordem de renderer/scene/templates/index.js
+const IDS = ['paisagem', 'xadrez', 'quarto-lofi', 'cabana-neve', 'cerejeiras', 'fundo-do-mar', 'acampamento', 'trem', 'cidade-chuva', 'praia'];
 const BIOMAS = ['campo', 'floresta', 'lago'];
 const ACABAMENTOS = ['madeira', 'marmore', 'jade'];
 const PARES = ['marfim × ébano', 'marfim × rubi', 'prata × ouro'];
@@ -20,10 +21,10 @@ for (let i = 0; i < dias; i++) {
   const b = sortearDia(k, IDS);
   if (a.id !== b.id || a.rng() !== b.rng()) throw new Error(`sorteio nao e' deterministico em ${k}`);
   const { id, rng } = sortearDia(k, IDS);
-  const variacao = id === 'paisagem'
-    ? escolher(rng, BIOMAS)
-    : `${escolher(rng, ACABAMENTOS)}, ${escolher(rng, PARES)}`;
-  const rotulo = `${id} (${variacao})`;
+  let variacao = '';
+  if (id === 'paisagem') variacao = ` (${escolher(rng, BIOMAS)})`;
+  if (id === 'xadrez') variacao = ` (${escolher(rng, ACABAMENTOS)}, ${escolher(rng, PARES)})`;
+  const rotulo = `${id}${variacao}`;
   contagem[rotulo] = (contagem[rotulo] ?? 0) + 1;
   console.log(`${k}  ${rotulo}`);
 }

@@ -597,6 +597,109 @@ button {
 
 .bt-atualizar:hover { color: var(--texto); }
 
+/* ------------------------------------------------------------------ seletor de cena */
+
+.topo { z-index: 3; }
+
+#bt-cenas[aria-pressed="true"] { color: var(--ciano); }
+
+.seletor {
+  position: absolute;
+  inset: 30px 0 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  background: var(--fundo);
+  animation: entrar .3s steps(4) both;
+}
+
+.seletor[hidden] { display: none; }
+
+.seletor-cabeca {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: var(--suave);
+}
+
+.seletor-cabeca button, .seletor-sortear {
+  -webkit-app-region: no-drag;
+  border: 2px solid var(--borda);
+  background: var(--painel);
+  color: var(--texto);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 10px;
+  cursor: pointer;
+  clip-path: var(--entalhe);
+}
+
+.seletor-cabeca button:hover, .seletor-sortear:hover { border-color: var(--borda-clara); }
+
+.seletor-grade {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: min-content;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.seletor-grade::-webkit-scrollbar { width: 0; }
+
+.cartao-cena {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  text-align: left;
+  border: 2px solid var(--borda);
+  background: var(--painel);
+  color: var(--texto);
+  cursor: pointer;
+  clip-path: var(--entalhe);
+}
+
+.cartao-cena:hover { border-color: var(--borda-clara); background: var(--painel-2); }
+.cartao-cena.escolhida { border-color: var(--ciano); box-shadow: inset 0 0 10px rgba(95, 225, 207, .18); }
+
+.cartao-cena canvas {
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+  clip-path: var(--entalhe);
+  background: var(--fundo);
+}
+
+.cartao-nome {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.cartao-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--suave);
+}
+
+.cartao-cena.escolhida .cartao-nome::after {
+  content: ' ✓';
+  color: var(--ciano);
+}
+
+.seletor-sortear { align-self: center; }
+.seletor-sortear[hidden] { display: none; }
+
 /* ------------------------------------------------------------------ pilula (modo compacto) */
 
 .pilula {

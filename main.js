@@ -2,7 +2,7 @@
 // Processo principal: janela, fixar por cima, modo compacto, bandeja, iniciar com o Windows,
 // leitura do Outlook (filho PowerShell) e o aviso discreto de 5 minutos.
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, powerMonitor, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -35,7 +35,9 @@ app.setName('Agenda Pixel');
 app.setAppUserModelId('com.agendapixel.widget');
 if (modoCaptura || modoTeste) {
   // captura e teste nao mexem nas preferencias de quem usa o app
-  app.setPath('userData', path.join(app.getPath('temp'), 'agenda-pixel-captura'));
+  // --perfil=nome separa capturas que rodam ao mesmo tempo (cada uma com a sua pasta)
+  const perfil = typeof args.perfil === 'string' ? `-${args.perfil.replace(/[^\w-]/g, '')}` : '';
+  app.setPath('userData', path.join(app.getPath('temp'), `agenda-pixel-captura${perfil}`));
 }
 
 let win = null;
@@ -45,7 +47,8 @@ let config = null;
 
 // ---------------------------------------------------------------- preferencias
 
-const PADRAO = { fixado: false, compacto: false, posicoes: {} };
+// cena: 'aleatorio' (sorteada por dia) ou o id da cena escolhida, que fica ate trocar
+const PADRAO = { fixado: false, compacto: false, posicoes: {}, cena: 'aleatorio' };
 const arquivoConfig = () => path.join(app.getPath('userData'), 'settings.json');
 
 function carregarConfig() {
@@ -126,9 +129,10 @@ function criarJanela() {
   if (config.fixado) win.setAlwaysOnTop(true, 'floating');
 
   const query = {};
-  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps']) {
+  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor']) {
     if (args[chave] !== undefined) query[chave] = String(args[chave]);
   }
+  query.escolha = config.cena;
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query });
 
   if (modoCaptura) {
@@ -194,7 +198,7 @@ async function testarJanela() {
 }
 
 function estadoJanela() {
-  return { fixado: config.fixado, compacto: config.compacto, autostart: autostartLigado() };
+  return { fixado: config.fixado, compacto: config.compacto, autostart: autostartLigado(), cena: config.cena };
 }
 
 function enviarEstado() {
@@ -262,6 +266,35 @@ function definirAutostart(valor) {
   enviarEstado();
 }
 
+// ---------------------------------------------------------------- atalho no Menu Iniciar
+
+// Cria (ou conserta) o atalho "Agenda Pixel" no Menu Iniciar apontando para este .exe, com o
+// mesmo AppUserModelId da janela, para o Windows agrupar atalho, janela e barra de tarefas.
+function garantirAtalhoMenuIniciar() {
+  try {
+    const pasta = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    const atalho = path.join(pasta, 'Agenda Pixel.lnk');
+    const desejado = {
+      target: process.execPath,
+      cwd: path.dirname(process.execPath),
+      description: 'Agenda do Outlook com cena em pixel art',
+      icon: process.execPath,
+      iconIndex: 0,
+      appUserModelId: 'com.agendapixel.widget',
+    };
+    let atual = null;
+    try {
+      atual = fs.existsSync(atalho) ? shell.readShortcutLink(atalho) : null;
+    } catch {
+      atual = null;
+    }
+    if (atual && atual.target?.toLowerCase() === desejado.target.toLowerCase()) return;
+    shell.writeShortcutLink(atalho, atual ? 'replace' : 'create', desejado);
+  } catch (e) {
+    console.error('nao criou o atalho do Menu Iniciar:', e.message);
+  }
+}
+
 // ---------------------------------------------------------------- bandeja
 
 function atualizarMenuBandeja() {
@@ -272,13 +305,36 @@ function atualizarMenuBandeja() {
     { type: 'separator' },
     { label: 'Fixar por cima de tudo', type: 'checkbox', checked: config.fixado, click: (i) => definirFixado(i.checked) },
     { label: 'Modo compacto', type: 'checkbox', checked: config.compacto, click: (i) => definirCompacto(i.checked) },
-    { label: 'Trocar a cena de hoje', click: () => win?.webContents.send('cena:trocar') },
+    { label: 'Cena', submenu: menuCenas() },
     { label: 'Atualizar a agenda agora', click: iniciarLeitura },
     { type: 'separator' },
     { label: 'Iniciar com o Windows', type: 'checkbox', checked: autostartLigado(), click: (i) => definirAutostart(i.checked) },
     { type: 'separator' },
     { label: 'Sair', click: () => { saindo = true; app.quit(); } },
   ]));
+}
+
+// lista das cenas, que o renderer manda ao carregar (ele e' quem conhece os templates)
+let listaCenas = [];
+
+function menuCenas() {
+  const itens = [
+    { label: 'Aleatória (muda todo dia)', type: 'radio', checked: config.cena === 'aleatorio', click: () => definirCena('aleatorio') },
+  ];
+  if (config.cena === 'aleatorio') {
+    itens.push({ label: '    Sortear outra para hoje', click: () => win?.webContents.send('cena:trocar') });
+  }
+  itens.push({ type: 'separator' });
+  for (const c of listaCenas) {
+    itens.push({ label: c.nome, type: 'radio', checked: config.cena === c.id, click: () => definirCena(c.id) });
+  }
+  return itens;
+}
+
+function definirCena(valor) {
+  config.cena = valor;
+  salvarConfig();
+  enviarEstado();
 }
 
 function criarBandeja() {
@@ -402,6 +458,11 @@ ipcMain.handle('agenda:ultima', () => pacoteAgenda());
 ipcMain.handle('janela:estado', () => estadoJanela());
 ipcMain.on('agenda:atualizar', iniciarLeitura);
 ipcMain.on('janela:fixar', () => definirFixado(!config.fixado));
+ipcMain.on('cena:escolher', (_e, valor) => definirCena(String(valor)));
+ipcMain.on('cena:lista', (_e, lista) => {
+  listaCenas = Array.isArray(lista) ? lista.map((c) => ({ id: String(c.id), nome: String(c.nome) })) : [];
+  atualizarMenuBandeja();
+});
 ipcMain.on('janela:compacto', () => definirCompacto(!config.compacto));
 ipcMain.on('janela:minimizar', () => win?.minimize());
 ipcMain.on('janela:esconder', () => win?.hide());
@@ -432,6 +493,7 @@ if (!modoCaptura && !modoTeste && !app.requestSingleInstanceLock()) {
       definirAutostart(true);
       salvarConfig();
     }
+    if (app.isPackaged && !modoCaptura && !modoTeste) garantirAtalhoMenuIniciar();
     iniciarLeitura();
     powerMonitor.on('resume', iniciarLeitura);
     powerMonitor.on('unlock-screen', iniciarLeitura);

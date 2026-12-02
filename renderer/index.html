@@ -19,6 +19,9 @@
           <span class="hora" id="hora"></span>
         </div>
         <div class="botoes">
+          <button id="bt-cenas" title="Escolher a cena" aria-pressed="false">
+            <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M0 1h10v1H0zM0 8h10v1H0zM0 2h1v6H0zM9 2h1v6H9zM6 3h2v2H6zM2 6h1v2H2zM3 5h1v3H3zM4 4h1v4H4zM5 5h1v3H5zM6 6h1v2H6zM7 7h2v1H7z"/></svg>
+          </button>
           <button id="bt-fixar" class="bt-fixar" title="Fixar por cima de tudo" aria-pressed="false">
             <svg viewBox="0 0 10 10" shape-rendering="crispEdges"><path d="M3 0h4v1H3zM3 1h1v3H3zM6 1h1v3H6zM4 1h2v3H4zM2 4h6v2H2zM4 6h2v1H4zM4 7h1v3H4z"/></svg>
           </button>
@@ -52,6 +55,15 @@
         <button class="bt-atualizar" id="bt-atualizar" title="Ler o Outlook agora">↻</button>
       </footer>
     </main>
+
+    <section class="seletor" id="seletor" hidden>
+      <div class="seletor-cabeca">
+        <span>ESCOLHA A CENA</span>
+        <button id="seletor-fechar" title="Fechar">voltar</button>
+      </div>
+      <div class="seletor-grade" id="seletor-grade"></div>
+      <button class="seletor-sortear" id="seletor-sortear">sortear outra para hoje</button>
+    </section>
 
     <section class="pilula" id="pilula">
       <canvas id="mini"></canvas>

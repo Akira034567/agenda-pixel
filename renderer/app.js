@@ -1,6 +1,7 @@
 // Painel da agenda: o que esta acontecendo, a proxima reuniao, a contagem abaixo de 1h,
 // a timeline de hoje e a pilula do modo compacto. A cena pixel art vem de scene/engine.js.
 import { criarCena } from './scene/engine.js';
+import { criarSeletor } from './seletor.js';
 
 const api = window.agendaApi;
 const params = new URLSearchParams(location.search);
@@ -43,7 +44,20 @@ const cena = criarCena({
   aceleracao: Number(params.get('acelerar')) || 1,
   fps: Number(params.get('fps')) || undefined,
   depuracao: { partida: params.get('partida'), bioma: params.get('bioma') },
+  escolha: params.get('escolha') || 'aleatorio',
 });
+
+const seletor = criarSeletor({
+  cena,
+  api,
+  raiz: $('seletor'),
+  grade: $('seletor-grade'),
+  botaoAbrir: $('bt-cenas'),
+  botaoFechar: $('seletor-fechar'),
+  botaoSortear: $('seletor-sortear'),
+});
+api.enviarListaCenas(cena.templates().map(({ id, nome }) => ({ id, nome })));
+if (params.has('seletor')) setTimeout(() => seletor.abrir(), 300);
 
 // ------------------------------------------------------------------ formatacao
 
@@ -578,6 +592,11 @@ function aplicarJanela(estado) {
   $('app').classList.toggle('compacto', Boolean(estado.compacto));
   for (const id of ['bt-fixar', 'p-fixar']) $(id).setAttribute('aria-pressed', String(Boolean(estado.fixado)));
   cena.definirCompacto(Boolean(estado.compacto));
+  if (estado.compacto) seletor.fechar();
+  if (estado.cena) {
+    cena.definirEscolha(estado.cena);
+    seletor.definirEscolha(estado.cena);
+  }
 }
 
 $('bt-fixar').addEventListener('click', () => api.alternarFixar());

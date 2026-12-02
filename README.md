@@ -11,20 +11,42 @@ Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada 
   5 s. Sem som.
 - **Fixar por cima de tudo** (alfinete) ou comportamento normal de janela.
 - **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem.
-- **Bandeja:** mostrar/esconder, fixar, compacto, trocar a cena de hoje, atualizar, iniciar com o
+- **Bandeja:** mostrar/esconder, fixar, compacto, escolher a cena, atualizar, iniciar com o
   Windows, sair. Fechar a janela só esconde; o app continua na bandeja.
+- **Menu Iniciar:** o `.exe` cria (e mantém apontando para ele mesmo) o atalho "Agenda Pixel" no
+  Menu Iniciar. Para deixar fixo no Iniciar: botão direito no atalho → "Fixar em Iniciar".
 
 ## Cenas
 
-A cena muda a cada dia: a data é a semente do sorteio, então o mesmo dia mostra sempre a mesma
-cena (inclusive se o app reiniciar) e a meia-noite troca com um dissolve. O céu segue a hora real
+O botão de quadrinho no topo (ou "Cena" na bandeja) abre o seletor, com a mini-animação de cada
+cena:
+
+- **uma cena escolhida** fica até você trocar (as variações internas, como paleta e posições,
+  ainda mudam de um dia para o outro);
+- **Aleatória** sorteia uma cena por dia: a data é a semente, então o mesmo dia mostra sempre a
+  mesma cena (inclusive se o app reiniciar), nunca repete a de ontem, e a meia-noite troca com um
+  dissolve. "Sortear outra para hoje" troca só até o fim do dia.
+
+A escolha fica em `%APPDATA%\Agenda Pixel\settings.json` (`"cena"`). O céu segue a hora real
 (amanhecer, dia, pôr do sol, noite com estrelas e estrela cadente), e o resto da cena é tingido
 junto.
 
-| Cena | O que sorteia | O que acontece |
-|---|---|---|
-| **Paisagem** | bioma (campo florido, floresta, beira de lago), montanhas, lado da árvore, bichos | coelhos, raposa perseguindo coelho, ouriço, patos no lago, pássaros, borboletas de dia, vaga-lumes à noite |
-| **Xadrez** | acabamento (madeira, mármore, jade), cores das peças, ordem das partidas | tabuleiro isométrico numa ilha flutuante repetindo partidas históricas até o mate; peça capturada cai nas nuvens; lanternas acesas à noite |
+| Cena | O que varia por dia | O que acontece | Alerta de 5 min |
+|---|---|---|---|
+| **Paisagem** | bioma (campo florido, floresta, beira de lago), montanhas, lado da árvore, bichos | coelhos, raposa perseguindo coelho, ouriço, patos no lago, pássaros, borboletas de dia, vaga-lumes à noite | passarinho com a faixa "5 min" |
+| **Xadrez** | acabamento (madeira, mármore, jade), cores das peças, ordem das partidas | tabuleiro isométrico numa ilha flutuante repetindo partidas históricas até o mate; peça capturada cai nas nuvens; lanternas acesas à noite | relógio de xadrez âmbar com a bandeirinha |
+| **Quarto lo-fi** | parede, chuva ou céu limpo, gato, planta, luminária | chuva escorrendo no vidro, cidade lá fora, gato respirando no parapeito, toca-discos girando, caneca fumegando, luminária quente à noite | o gato acorda e aparece um post-it "5 min" |
+| **Cabana na neve** | lado da cabana, aurora, boneco de neve, neve e vento, raposa ou cervo | fumaça da chaminé, neve em 3 camadas, janelas tremulando como lareira, aurora boreal à noite | a bandeirinha da caixa de correio sobe e um pisco pousa nela |
+| **Cerejeiras** | cor das flores, ponte vermelha ou de madeira, vento, carpas, pagode | pétalas caindo e pousando no lago, carpas nadando, reflexo, lanterna de pedra e vaga-lumes à noite | um barquinho de papel "5 min" desliza no lago |
+| **Fundo do mar** | corais, rochas, cardumes, baú ou ruína, tartaruga ou manta | raios de luz, bolhas, kelp, peixes-palhaço na anêmona, água-viva, bioluminescência à noite | a ostra abre e bolhas sobem formando "5 min" |
+| **Acampamento** | barraca, lago ao fundo, fase da lua, coruja, varal de luzinhas | fogueira com fagulhas, via láctea, coruja piscando, vaga-lumes, lona acesa por dentro | a chaleira ferve |
+| **Janela do trem** | paisagem (campos, litoral, montanhas nevadas), madeira, estofado, mesa | paisagem em parallax, postes e fios, vila, ponte, túnel, vagão balançando no ritmo dos trilhos | letreiro de bordo "5 min" |
+| **Cidade na chuva** | paleta do neon, letreiros, fachadas, chuva | janelas acendendo, neon, carros e pedestres de guarda-chuva, asfalto molhado refletindo tudo | o painel de LED troca a hora por "5 min" |
+| **Praia** | guarda-sol, barco, coqueiros, maré, castelinho ou bola | ondas quebrando e espuma na areia, veleiro, gaivotas, caranguejo, farol à noite | uma garrafa chega com um bilhete "5 min" |
+
+Algumas cenas aceitam chaves de teste em `--bioma=` (ex.: `--cena=trem --bioma=litoral,tunel`,
+`--cena=acampamento --bioma=lago,cheia`, `--cena=fundo-do-mar --bioma=tartaruga`); veja o início
+de cada arquivo em `renderer/scene/templates/`.
 
 Partidas (todas validadas no `chess.js` e terminando em mate): Ópera (Morphy, 1858), Imortal
 (Anderssen, 1851), Sempre-Viva (Anderssen, 1852), Réti × Tartakower (1910), Jogo do Século
@@ -74,6 +96,8 @@ preferências (fixado, compacto, posição de cada modo) ficam em `%APPDATA%\Age
 | `--screenshot=arquivo.png --espera=3000` | renderiza fora da tela, salva a imagem e sai |
 | `--teste-janela` | abre, fixa, compacta, volta, desafixa e registra cada etapa |
 | `--isolado` | roda ao lado do app instalado, com preferências à parte e sem gravá-las |
+| `--perfil=nome` | pasta de dados própria para a captura (várias capturas ao mesmo tempo) |
+| `--seletor` | abre já com o seletor de cenas aberto |
 
 ## Desempenho
 

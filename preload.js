@@ -13,4 +13,6 @@ contextBridge.exposeInMainWorld('agendaApi', {
   esconder: () => ipcRenderer.send('janela:esconder'),
   atualizar: () => ipcRenderer.send('agenda:atualizar'),
   alerta5min: () => ipcRenderer.send('alerta5min'),
+  escolherCena: (valor) => ipcRenderer.send('cena:escolher', valor),
+  enviarListaCenas: (lista) => ipcRenderer.send('cena:lista', lista),
 });

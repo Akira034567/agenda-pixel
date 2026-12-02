@@ -32,14 +32,38 @@ export function embaralhar(rng, lista) {
   return r;
 }
 
-// Escolhe o template do dia e devolve um gerador proprio para as variacoes dele.
-export function sortearDia(chaveDia, ids, deslocamento = 0, idForcado = null) {
+function sorteioCru(chaveDia, n) {
   const rng = mulberry32(hashTexto(`agenda-pixel:${chaveDia}`));
   rng(); // descarta a primeira saida, mais correlacionada com a semente
-  const base = Math.floor(rng() * ids.length);
+  return Math.floor(rng() * n);
+}
+
+function diaAnterior(chaveDia, dias) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(chaveDia);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) - dias, 12);
+  const p = (v) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// indice sorteado para o dia, sem repetir a cena de ontem: resolve a corrente dos ultimos dias
+// em ordem (8 dias bastam; uma corrente maior de conflitos e' improvavel demais para importar)
+function indiceDoDia(chaveDia, n) {
+  if (n < 2 || !diaAnterior(chaveDia, 1)) return sorteioCru(chaveDia, n);
+  let anterior = -1;
+  for (let k = 8; k >= 0; k--) {
+    let i = sorteioCru(diaAnterior(chaveDia, k), n);
+    if (i === anterior) i = (i + 1) % n;
+    anterior = i;
+  }
+  return anterior;
+}
+
+// Escolhe o template do dia e devolve um gerador proprio para as variacoes dele.
+export function sortearDia(chaveDia, ids, deslocamento = 0, idForcado = null) {
   const id = idForcado && ids.includes(idForcado)
     ? idForcado
-    : ids[(base + deslocamento) % ids.length];
+    : ids[(indiceDoDia(chaveDia, ids.length) + deslocamento) % ids.length];
   return { id, rng: mulberry32(hashTexto(`${chaveDia}:${id}`)) };
 }
 

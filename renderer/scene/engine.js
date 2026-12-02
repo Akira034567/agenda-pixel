@@ -12,7 +12,7 @@ const FPS_MINI = 15;
 const LADO_MINI = 28;
 const CHAVE_TROCA = 'agenda-pixel:cena-trocada';
 
-export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForcada, aceleracao = 1, depuracao = {}, fps = FPS }) {
+export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForcada, aceleracao = 1, depuracao = {}, fps = FPS, escolha = 'aleatorio' }) {
   const ctx = canvas.getContext('2d');
   const miniCtx = mini.getContext('2d');
   let W = 0;
@@ -27,7 +27,11 @@ export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForc
   let anterior = null;
 
   let template = null;
+  let idAtual = null;
   let diaAtual = null;
+  // 'aleatorio' (sorteia por dia) ou o id de uma cena, que fica ate a pessoa trocar
+  let escolhaAtual = escolha;
+  const previas = new Map();
   let transicao = null;
   let compacto = false;
   let alerta = false;
@@ -44,8 +48,14 @@ export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForc
     }
   }
 
+  function sortear(dia) {
+    if (cenaForcada && TEMPLATES[cenaForcada]) return sortearDia(dia, ids, 0, cenaForcada);
+    if (escolhaAtual !== 'aleatorio' && TEMPLATES[escolhaAtual]) return sortearDia(dia, ids, 0, escolhaAtual);
+    return sortearDia(dia, ids, deslocamento(dia));
+  }
+
   function montar(dia, comTransicao) {
-    const { id, rng } = sortearDia(dia, ids, deslocamento(dia), cenaForcada);
+    const { id, rng } = sortear(dia);
     if (comTransicao && template && W && H) {
       try {
         transicao = { antes: bctx.getImageData(0, 0, W, H), t: 0, dur: 1.4, W, H };
@@ -55,6 +65,7 @@ export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForc
     }
     template = TEMPLATES[id].criar({ W: W || 192, H: H || 136, rng, relogio, depuracao });
     template.definirAlerta?.(alerta);
+    idAtual = id;
     diaAtual = dia;
   }
 
@@ -221,6 +232,35 @@ export function criarCena({ container, canvas, mini, relogio, chaveDia, cenaForc
   requestAnimationFrame(quadro);
 
   return {
+    templates() {
+      return ids.map((id) => ({ id, nome: TEMPLATES[id].nome, descricao: TEMPLATES[id].descricao ?? '' }));
+    },
+    atual() {
+      return idAtual;
+    },
+    definirEscolha(valor) {
+      const nova = valor === 'aleatorio' || TEMPLATES[valor] ? valor : 'aleatorio';
+      if (nova === escolhaAtual) return;
+      escolhaAtual = nova;
+      if (template) montar(chaveDia(), !compacto);
+    },
+    // instancia de cada cena so' para a mini-animacao do seletor (criada sob demanda)
+    previa(id) {
+      if (!TEMPLATES[id]) return null;
+      if (!previas.has(id)) {
+        const { rng } = sortearDia(chaveDia(), ids, 0, id);
+        try {
+          previas.set(id, TEMPLATES[id].criar({ W: W || 192, H: H || 136, rng, relogio, depuracao }));
+        } catch (e) {
+          console.error(`previa de ${id}:`, e);
+          previas.set(id, null);
+        }
+      }
+      return previas.get(id);
+    },
+    limparPrevias() {
+      previas.clear();
+    },
     definirAlerta(ativo) {
       if (ativo === alerta) return;
       alerta = ativo;
