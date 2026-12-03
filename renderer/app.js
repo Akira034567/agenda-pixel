@@ -532,6 +532,9 @@ function renderPilula(s, agora) {
   let conta = '';
   let extra = '';
   let mostrado = null;
+  // no "Dia livre" a pilula exibe o dia, e a proxima reuniao so' como legenda: com o mouse em
+  // cima, ela mesma vai para o destaque (pular para a seguinte esconderia a que vem primeiro)
+  let destacarNoHover = false;
   if (p && p.inicio - agora <= LIMITE_CONTAGEM) {
     const ms = p.inicio - agora;
     mostrado = p;
@@ -554,11 +557,15 @@ function renderPilula(s, agora) {
     t = s.doDia.length ? 'Fim das reuniões de hoje!' : 'Dia livre!';
     sub = p ? `${rotuloDia(p.inicio, agora)} · ${fmtHora(p.inicio)} — ${p.titulo}` : 'nada nas próximas semanas';
     mostrado = p;
+    destacarNoHover = true;
   }
-  const depois = pilulaHover && mostrado ? seguinteA(mostrado) : null;
   $('pilula').classList.toggle('mostrando-depois', pilulaHover && Boolean(mostrado));
-  if (pilulaHover && mostrado) {
+  if (pilulaHover && mostrado && destacarNoHover) {
+    t = mostrado.titulo;
+    sub = `próxima · ${quandoCurto(mostrado, agora)}–${fmtHora(mostrado.fim)}${mostrado.local ? ` · ${mostrado.local}` : ''}`;
+  } else if (pilulaHover && mostrado) {
     // a contagem continua a do evento atual; so' o texto troca
+    const depois = seguinteA(mostrado);
     t = depois ? depois.titulo : 'Nada marcado depois';
     sub = depois ? `depois · ${quandoCurto(depois, agora)}${depois.local ? ` · ${depois.local}` : ''}` : 'depois · agenda livre';
   }
