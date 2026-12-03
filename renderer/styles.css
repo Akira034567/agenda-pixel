@@ -519,6 +519,56 @@ button {
 
 .secao-resumo { letter-spacing: 0; font-size: 13px; }
 
+.abas { display: flex; gap: 12px; }
+
+.aba {
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  letter-spacing: inherit;
+  color: var(--apagado);
+  cursor: pointer;
+}
+
+.aba:hover { color: var(--suave); }
+.aba[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--ciano); }
+
+/* proximos dias: um cabecalho por dia e as reunioes dele embaixo */
+
+.proximos .anima { animation: entrar .4s steps(5) both; }
+
+.dia-cabeca {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 10px 0 2px;
+  padding: 2px 6px 3px;
+  border-bottom: 2px solid var(--borda);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--suave);
+}
+
+.dia-cabeca:first-child { margin-top: 4px; }
+.dia-cabeca.perto { color: var(--ciano); }
+.dia-cabeca .n { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--apagado); }
+.dia-cabeca.livre { border-bottom-style: dashed; color: var(--apagado); }
+.dia-cabeca.livre .n { color: var(--verde); }
+
+.proximos .faixa { margin: 4px 0 2px; }
+
+.vazio .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ciano);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .timeline {
   flex: 1;
   min-height: 0;

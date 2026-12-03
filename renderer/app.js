@@ -388,18 +388,22 @@ function renderSemDados() {
     ref = { card, carregando: titulo };
     $('destaque').replaceChildren(card);
     $('timeline').replaceChildren();
+    $('proximos').replaceChildren();
+    chaveProximos = null;
     $('resumo').textContent = '';
     return;
   }
   ref = { card };
   $('destaque').replaceChildren(card);
   $('timeline').replaceChildren();
+  $('proximos').replaceChildren();
+  chaveProximos = null;
   $('resumo').textContent = '';
 }
 
 // ------------------------------------------------------------------ timeline
 
-let chaveTimeline = '';
+let chaveTimeline = null; // null: lista ainda nao montada (a de um dia vazio tem chave '')
 let itens = new Map();
 let linhaAgora = null;
 
@@ -407,12 +411,16 @@ function renderTimeline(s, agora) {
   const lista = $('timeline');
   const chave = s.doDia.map((e) => e.chave).join(',');
   if (chave !== chaveTimeline) {
-    const primeiraVez = chaveTimeline === '';
+    const primeiraVez = chaveTimeline === null;
     chaveTimeline = chave;
     itens = new Map();
     lista.replaceChildren();
     if (!s.doDia.length) {
-      lista.appendChild(el('li', 'vazio', 'Nenhuma reunião hoje.'));
+      const vazio = el('li', 'vazio', 'Nenhuma reunião hoje. ');
+      const ir = el('button', 'link', 'ver os próximos dias →');
+      ir.addEventListener('click', () => escolherAba('proximos'));
+      vazio.append(ir);
+      lista.appendChild(vazio);
     }
     s.doDia.forEach((e, i) => {
       const li = el('li', 'item');
@@ -496,6 +504,120 @@ function manterAgoraVisivel(lista) {
   if (topo < lista.scrollTop || fundo > lista.scrollTop + lista.clientHeight) {
     lista.scrollTop = Math.max(0, topo);
   }
+}
+
+// ------------------------------------------------------------------ proximos dias
+
+// A aba "proximos dias" lista tudo o que vem pela frente, agrupado por dia, ate' o fim da
+// janela que o leitor do Outlook traz (hoje + 14 dias). Dia util sem nada aparece como
+// "livre"; fim de semana vazio fica de fora. A aba escolhida e' lembrada.
+const DIAS_PROXIMOS = 14;
+const CHAVE_ABA = 'agenda-pixel:aba';
+let aba = params.has('proximos') ? 'proximos' : lerAba();
+let chaveProximos = null;
+
+function lerAba() {
+  try {
+    return localStorage.getItem(CHAVE_ABA) === 'proximos' ? 'proximos' : 'hoje';
+  } catch {
+    return 'hoje';
+  }
+}
+
+function aplicarAba() {
+  $('aba-hoje').setAttribute('aria-selected', String(aba === 'hoje'));
+  $('aba-proximos').setAttribute('aria-selected', String(aba === 'proximos'));
+  $('timeline').hidden = aba !== 'hoje';
+  $('proximos').hidden = aba !== 'proximos';
+  // a lista que aparece e' remontada (com a entrada animada e a rolagem no comeco)
+  chaveTimeline = null;
+  chaveProximos = null;
+}
+
+function escolherAba(valor) {
+  if (aba === valor) return;
+  aba = valor;
+  try {
+    localStorage.setItem(CHAVE_ABA, valor);
+  } catch { /* sem armazenamento: vale ate' fechar o app */ }
+  aplicarAba();
+  if (eventos) atualizarTela();
+}
+
+function rotuloDiaLongo(d0, i) {
+  const sem = d0.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  const dm = d0.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  if (i === 0) return `hoje · ${sem} ${dm}`;
+  if (i === 1) return `amanhã · ${sem} ${dm}`;
+  return `${sem} ${dm}`;
+}
+
+function diasPelaFrente(agora) {
+  const hoje0 = inicioDia(agora);
+  const dias = [];
+  for (let i = 0; i < DIAS_PROXIMOS; i++) {
+    const d0 = new Date(hoje0);
+    d0.setDate(d0.getDate() + i);
+    const d1 = new Date(d0);
+    d1.setDate(d1.getDate() + 1);
+    // hoje: so' o que ainda nao acabou; os outros dias: o que comeca neles
+    const comHora = eventos.filter((e) => !e.diaInteiro && e.inicio < d1
+      && (i === 0 ? e.fim > agora : e.inicio >= d0));
+    const inteiros = eventos.filter((e) => e.diaInteiro && e.inicio < d1 && e.fim > d0);
+    // hoje sem mais nada fica de fora: o cartao de cima ja' diz
+    if (i === 0 && !comHora.length) continue;
+    const fimDeSemana = d0.getDay() === 0 || d0.getDay() === 6;
+    if (fimDeSemana && !comHora.length && !inteiros.length) continue;
+    dias.push({ d0, i, comHora, inteiros });
+  }
+  return dias;
+}
+
+function plural(n, um, varios) {
+  return `${n} ${n === 1 ? um : varios}`;
+}
+
+function renderProximos(s, agora) {
+  const lista = $('proximos');
+  let dias = diasPelaFrente(agora);
+  // agenda vazia nas duas semanas: uma frase, nao uma coluna de "livre"
+  if (dias.every((d) => !d.comHora.length && !d.inteiros.length)) dias = [];
+  const atuais = new Set(s.atuais.map((e) => e.chave));
+  const chave = `${chaveData(agora)}#` + dias.map((d) => `${d.i}:${d.inteiros.map((e) => e.chave).join(',')}:`
+    + d.comHora.map((e) => `${e.chave}${atuais.has(e.chave) ? '*' : ''}`).join(',')).join('|');
+
+  if (chave !== chaveProximos) {
+    const trocouDeAba = chaveProximos === null;
+    chaveProximos = chave;
+    const partes = [];
+    for (const dia of dias) {
+      const n = dia.comHora.length;
+      const livre = !n && !dia.inteiros.length;
+      const cabeca = el('li', `dia-cabeca${livre ? ' livre' : ''}${dia.i <= 1 ? ' perto' : ''}`);
+      cabeca.append(el('span', '', rotuloDiaLongo(dia.d0, dia.i)),
+        el('span', 'n', n ? plural(n, 'reunião', 'reuniões') : livre ? 'livre' : ''));
+      partes.push(cabeca);
+      for (const e of dia.inteiros) partes.push(el('li', 'faixa', `o dia todo · ${e.titulo}`));
+      for (const e of dia.comHora) {
+        const atual = atuais.has(e.chave);
+        const li = el('li', `item ${atual ? 'atual' : 'futura'}${e.tentativa ? ' tentativa' : ''}`);
+        li.append(el('span', 'h', fmtHora(e.inicio)), el('span', 'marca'), el('span', 't', e.titulo),
+          el('span', 'd', atual ? 'agora' : fmtDuracao(e.fim - e.inicio)));
+        li.title = `${e.titulo}\n${rotuloDiaLongo(dia.d0, dia.i)} · ${intervalo(e)}${e.tentativa ? '\ntalvez' : ''}`;
+        partes.push(li);
+      }
+    }
+    if (!dias.length) partes.push(el('li', 'vazio', 'Nada marcado nas próximas duas semanas.'));
+    partes.forEach((p, i) => {
+      p.classList.add('anima');
+      p.style.animationDelay = `${Math.min(i, 14) * 40}ms`;
+    });
+    lista.replaceChildren(...partes);
+    if (trocouDeAba) lista.scrollTop = 0;
+  }
+
+  const total = dias.reduce((soma, d) => soma + d.comHora.length, 0);
+  texto($('resumo'), total ? `${plural(total, 'reunião', 'reuniões')} em 2 semanas` : '');
 }
 
 function renderFaixas(s) {
@@ -662,7 +784,8 @@ function atualizarTela() {
     const s = situacao(agora);
     renderFaixas(s);
     renderDestaque(s, agora);
-    renderTimeline(s, agora);
+    if (aba === 'proximos') renderProximos(s, agora);
+    else renderTimeline(s, agora);
     renderPilula(s, agora);
     verificarAlerta(s, agora);
   } else {
@@ -738,6 +861,9 @@ $('pilula').addEventListener('dblclick', () => api.alternarCompacto());
 $('bt-minimizar').addEventListener('click', () => api.minimizar());
 $('bt-fechar').addEventListener('click', () => api.esconder());
 $('bt-atualizar').addEventListener('click', () => api.atualizar());
+$('aba-hoje').addEventListener('click', () => escolherAba('hoje'));
+$('aba-proximos').addEventListener('click', () => escolherAba('proximos'));
+aplicarAba();
 $('p-encerrar').addEventListener('click', () => {
   const a = eventos && situacao(new Date()).atuais[0];
   if (a) encerrar(a);

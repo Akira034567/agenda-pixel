@@ -50,10 +50,14 @@
       </div>
       <div class="destaque" id="destaque"></div>
       <div class="secao">
-        <span>HOJE</span>
+        <div class="abas" role="tablist">
+          <button class="aba" id="aba-hoje" role="tab" aria-selected="true" title="A lista de hoje">HOJE</button>
+          <button class="aba" id="aba-proximos" role="tab" aria-selected="false" title="Tudo o que vem pela frente, dia a dia (duas semanas)">PRÓXIMOS DIAS</button>
+        </div>
         <span class="secao-resumo" id="resumo"></span>
       </div>
       <ol class="timeline" id="timeline"></ol>
+      <ol class="timeline proximos" id="proximos" hidden></ol>
       <footer class="rodape">
         <span class="status" id="status"></span>
         <button class="bt-atualizar" id="bt-atualizar" title="Ler o Outlook agora">↻</button>

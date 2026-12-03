@@ -129,7 +129,7 @@ function criarJanela() {
   if (config.fixado) win.setAlwaysOnTop(true, 'floating');
 
   const query = {};
-  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor', 'hover', 'encerrar']) {
+  for (const chave of ['demo', 'hora', 'data', 'cena', 'acelerar', 'partida', 'bioma', 'fps', 'seletor', 'hover', 'encerrar', 'proximos']) {
     if (args[chave] !== undefined) query[chave] = String(args[chave]);
   }
   query.escolha = config.cena;
@@ -496,16 +496,24 @@ function agendaDemo(cenario) {
     diaInteiro: false, ocupado: 2, recorrente: false, reuniao: true, ...extra,
   });
   const daqui = (min) => agora + min * MIN;
-  const diaInteiro = { titulo: 'Fechamento do mês', inicio: isoLocal(hoje0.getTime()), fim: isoLocal(hoje0.getTime() + 1440 * MIN), local: '', diaInteiro: true, ocupado: 0, recorrente: false, reuniao: false };
+  const emDias = (n, h = 0, m = 0) => { const d = new Date(hoje0); d.setDate(d.getDate() + n); d.setHours(h, m); return d.getTime(); };
+  const todoDia = (n, titulo) => ({ titulo, inicio: isoLocal(emDias(n)), fim: isoLocal(emDias(n + 1)), local: '', diaInteiro: true, ocupado: 0, recorrente: false, reuniao: false });
+  const diaInteiro = todoDia(0, 'Fechamento do mês');
+  // os dias seguintes, para a aba "proximos dias"
+  const semana = [ev(emDias(1, 14, 0), 60, 'Revisão do roadmap'), ev(emDias(2, 10, 0), 30, 'Café com o time'),
+    ev(emDias(2, 15, 30), 45, 'Workshop de design', { ocupado: 1 }), todoDia(3, 'Dia de treinamento'),
+    ev(emDias(6, 9, 0), 15, 'Atualização semanal'), ev(emDias(8, 11, 0), 60, 'Planejamento trimestral')];
   const cenarios = {
     agora: [diaInteiro, ev(daqui(-120), 30, 'Daily do time'), ev(daqui(-14), 30, 'Revisão das invoices do trimestre'),
       ev(daqui(5.2), 30, 'Alinhamento com Operações'), ev(daqui(48), 45, 'Planejamento da sprint', { ocupado: 1 }),
-      ev(daqui(190), 60, 'Comitê de investimentos'), ev(amanha(9, 30), 30, 'Atualização semanal')],
+      ev(daqui(190), 60, 'Comitê de investimentos'), ev(amanha(9, 30), 30, 'Atualização semanal'), ...semana],
     perto: [ev(daqui(-90), 30, 'Daily do time'), ev(daqui(23.7), 30, 'Migração do sistema'),
-      ev(daqui(150), 90, 'Reunião empresarial'), ev(amanha(9, 0), 15, 'Atualização semanal')],
-    longe: [ev(daqui(-200), 30, 'Daily do time'), ev(daqui(200), 60, 'Reunião empresarial'), ev(amanha(10, 0), 30, 'Weekly - Desenvolvimento')],
-    livre: [ev(daqui(-300), 30, 'Daily do time'), ev(daqui(-120), 60, 'Revisão de código'), ev(amanha(9, 0), 15, 'Atualização semanal')],
-    alerta: [ev(daqui(-90), 30, 'Daily do time'), ev(daqui(5.1), 30, 'Migração do sistema'), ev(daqui(120), 60, 'Reunião empresarial')],
+      ev(daqui(150), 90, 'Reunião empresarial'), ev(amanha(9, 0), 15, 'Atualização semanal'), ...semana],
+    longe: [ev(daqui(-200), 30, 'Daily do time'), ev(daqui(200), 60, 'Reunião empresarial'), ev(amanha(10, 0), 30, 'Weekly - Desenvolvimento'), ...semana],
+    livre: [ev(daqui(-300), 30, 'Daily do time'), ev(daqui(-120), 60, 'Revisão de código'), ev(amanha(9, 0), 15, 'Atualização semanal'), ...semana],
+    // nada hoje, so' nos proximos dias
+    folga: [ev(amanha(9, 0), 15, 'Atualização semanal'), ...semana],
+    alerta: [ev(daqui(-90), 30, 'Daily do time'), ev(daqui(5.1), 30, 'Migração do sistema'), ev(daqui(120), 60, 'Reunião empresarial'), ...semana],
     vazio: [],
   };
   if (cenario === 'erro') return { ok: false, erro: 'Outlook nao respondeu (demonstracao)' };

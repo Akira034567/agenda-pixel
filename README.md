@@ -6,6 +6,10 @@ Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada 
   linha do "agora" andando.
 - **Menos de 1h:** contagem regressiva `mm:ss` com barra enchendo.
 - **Nada mais hoje:** a próxima reunião com o dia ("amanhã · 09:00", "seg 07/12 · 14:00").
+- **Próximos dias:** ao lado de "Hoje", a aba "Próximos dias" lista tudo o que vem pela frente
+  nas duas semanas que o widget lê, agrupado por dia (com horário, duração e eventos de dia
+  inteiro). Dia útil sem nada aparece como "livre"; fim de semana vazio fica de fora. A aba
+  escolhida fica lembrada, e num dia sem reuniões a lista de hoje tem um atalho para ela.
 - **5 min antes:** a cena faz um aceno discreto e o app pede atenção na barra de tarefas: o ícone
   fica destacado (o Windows mantém até a janela ser ativada) e ganha um selo vermelho, que sai
   quando você clica na janela ou quando a reunião começa. Sem som e sem contorno piscando.
@@ -93,7 +97,8 @@ preferências (fixado, compacto, posição de cada modo) ficam em `%APPDATA%\Age
 
 | Flag | Para quê |
 |---|---|
-| `--demo[=agora\|perto\|alerta\|longe\|livre\|vazio\|erro]` | agenda falsa, sem Outlook (`alerta`: reunião daqui a 5 min) |
+| `--demo[=agora\|perto\|alerta\|longe\|livre\|folga\|vazio\|erro]` | agenda falsa, sem Outlook (`alerta`: reunião daqui a 5 min; `folga`: nada hoje, reuniões nos dias seguintes) |
+| `--proximos` | abre na aba "Próximos dias" (sem gravar a escolha) |
 | `--hora=19.5` | força a hora do céu |
 | `--data=2026-12-25` | simula outro dia no sorteio |
 | `--cena=xadrez\|paisagem`, `--bioma=lago`, `--partida=opera` | força cena, bioma, primeira partida |
