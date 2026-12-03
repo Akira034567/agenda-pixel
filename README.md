@@ -16,7 +16,8 @@ Widget de mesa que mostra a agenda do Outlook com uma cena em pixel art animada 
   por 3 dias, para sobreviver a um reinício do app.
 - **Fixar por cima de tudo** (alfinete) ou comportamento normal de janela.
 - **Modo compacto:** pílula pequena com a mini-animação, a próxima reunião e a contagem. Com o
-  mouse em cima, ela mostra o evento seguinte ao exibido (a contagem não muda).
+  mouse em cima, ela mostra o evento seguinte ao exibido (a contagem não muda). No "Dia livre",
+  em que a próxima reunião aparece só na legenda, o mouse em cima traz ela mesma para o destaque.
 - **Bandeja:** mostrar/esconder, fixar, compacto, escolher a cena, atualizar, iniciar com o
   Windows, sair. Fechar a janela só esconde; o app continua na bandeja.
 - **Menu Iniciar:** o `.exe` cria (e mantém apontando para ele mesmo) o atalho "Agenda Pixel" no
