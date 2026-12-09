@@ -39,6 +39,31 @@ function Get-OutlookApp {
   return $script:outlook
 }
 
+# O Outlook classico aqui e' so' a fonte da agenda: fica aberto escondido e, com os avisos
+# ligados, abre a propria janela de lembretes e os alertas de e-mail por cima da tela, em dobro
+# com o aviso do widget. Desliga os tres, so' no Outlook classico: o novo Outlook, a web e o
+# celular continuam avisando. Para voltar, por 1 nos tres valores (ou pelas telas citadas).
+$AVISOS_DO_OUTLOOK = @(
+  # Arquivo > Opcoes > Avancado > Lembretes > "Mostrar lembretes" (KB 2787708)
+  @{ Chave = 'HKCU:\Software\Microsoft\Office\16.0\Outlook\Options\Reminders'; Nome = 'Type' },
+  # Arquivo > Opcoes > Email > "Exibir um Alerta da Area de Trabalho"
+  @{ Chave = 'HKCU:\Software\Microsoft\Office\16.0\Outlook\Preferences'; Nome = 'NewmailDesktopAlerts' },
+  # Configuracoes do Windows > Sistema > Notificacoes > Outlook (o classico)
+  @{ Chave = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\Microsoft.Office.OUTLOOK.EXE.15'; Nome = 'Enabled' }
+)
+
+function Disable-AvisosDoOutlook {
+  foreach ($aviso in $AVISOS_DO_OUTLOOK) {
+    try {
+      # So' cria a chave se faltar: New-Item -Force numa chave que existe apaga os valores dela.
+      if (-not (Test-Path $aviso.Chave)) { $null = New-Item -Path $aviso.Chave -Force }
+      Set-ItemProperty -Path $aviso.Chave -Name $aviso.Nome -Value 0 -Type DWord
+    } catch {
+      # sem permissao: a leitura da agenda segue
+    }
+  }
+}
+
 function Format-Data([datetime]$d) {
   return ([DateTimeOffset]$d).ToString('yyyy-MM-ddTHH:mm:sszzz')
 }
@@ -105,6 +130,9 @@ function Invoke-Leitura {
     Write-Linha ([ordered]@{ ok = $false; erro = $_.Exception.Message })
   }
 }
+
+# Antes do primeiro New-Object: o Outlook le estas opcoes ao abrir.
+Disable-AvisosDoOutlook
 
 if (-not $Loop) {
   Invoke-Leitura

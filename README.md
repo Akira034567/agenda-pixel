@@ -75,6 +75,10 @@ e sincroniza com o Exchange; na primeira vez isso pode levar alguns minutos. Nad
 - Janela lida: de hoje 00:00 a hoje + 14 dias, com recorrências expandidas.
 - Fora: reuniões canceladas e recusadas. "Talvez" aparece com a marca TALVEZ.
 - Não lê corpo nem participantes (são os campos que disparam o aviso de segurança do Outlook).
+- Desliga os avisos do Outlook **clássico** (janela de lembretes, alerta de e-mail novo e as
+  notificações dele no Windows): aberto escondido, ele abria o lembrete por cima da tela junto com
+  o aviso do widget. O novo Outlook, a web e o celular não mudam. Os três valores estão no topo do
+  `agenda.ps1`; para voltar, pôr 1 neles (e tirar a chamada `Disable-AvisosDoOutlook`).
 
 Teste do script sozinho:
 
